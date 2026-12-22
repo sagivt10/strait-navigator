@@ -1,0 +1,44 @@
+# Strait Navigator: release history
+
+Only versions that can be found in this repository are listed. Dates are commit dates. Nothing here was rebuilt or reconstructed.
+
+| Milestone | Version found | Date | Tag |
+|---|---|---|---|
+| M0 The Beginning | `f709c1f` (first commit) to `3d0a1ab` (last 2D commit) | 2026-04-12 to 2026-04-13 | Proposed only |
+| M1 Going 3D | Not in this repository | Unknown | None |
+| M2 The Playable Game | Not in this repository | Unknown | None |
+| M3 Competitive Era (v20) | `47e0239`, merged to `main` as `aff608f`; lobby added in `42e7757` | 2026-11-05 to 2026-11-06 | Proposed only |
+| M4 Season 2 (v21) | `084854e81197e6822491a871769a5d459448f0ec` | 2026-11-27 | `sn-m04-season2-baseline` |
+| M5 Cinematic Evolution | The release commit on top of M4 (see `git log`) | 2026-12-22 | `sn-m05-cinematic`, once released |
+
+## M0: The Beginning
+
+- React 19 and Vite 8 single-page game with a 2D board, ten levels, a daily challenge, drones, interception and scoring.
+- Backend: the browser writes scores directly to two Supabase tables (`scores`, `daily_scores`) with the public key, configured through `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. No server validation, no replay.
+- Reproducibility: needs `npm install` and a Vite build. Not run for this document. Without the two settings the leaderboard calls fail; whether the game itself then stays playable was not checked.
+
+## M1 and M2
+
+No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this repository, and no archive of those versions was found locally. They are recorded as missing, not reconstructed.
+
+## M3: Competitive Era (v20)
+
+- Three.js game in plain ES modules, no build step: patrol ship, captain, drones, missiles, supplies, interception.
+- Backend: Netlify function `/api` with Supabase tables `sn_runs`, `sn_entries`, `sn_rate_limits`. Each completed ranked voyage is re-simulated on the server from its replay.
+- Board `v20-1`, replay `v20-replay-1`, package 20.1.0. The board stays readable as the archived season.
+- Runs offline in practice mode from a static server.
+
+## M4: Season 2 (v21), the pre-cinematic baseline
+
+- Cruise steering, paced encounters and an itemised score ledger.
+- Board `v21-1` (active), replay `v21-replay-1`, archived board `v20-1` still served. Package 21.0.0. No schema change from M3.
+- Equal to public `main` and, apart from Netlify's rewriting of page links, to every text file served in production on 2026-12-22.
+- Runs offline in practice mode from a static server. All checks pass.
+
+## M5: Cinematic Evolution
+
+- Adds a cinematic coast, dynamic sea, modelled vessel and scenery, a larger captain with a close camera, a skippable course introduction, impact feedback, and redrawn missiles and supply drops.
+- All of it is cosmetic and on by default. `?look=classic` shows the M4 look. Review tools (comparison keys, review panels, per-feature options) exist on `localhost` only.
+- Gameplay, scoring, replay and backend files are byte-identical to M4. 126 recorded voyages give identical results through the M4 and M5 replay code.
+- Models: patrol vessel, drones, launchers, harbour houses, cranes, dhows and the captain were generated with Tripo AI and reduced for the web; each has a desktop and a phone version. About 11.8 MB is downloaded on a computer and 5.7 MB on a phone.
+- Runs offline in practice mode from a static server.
