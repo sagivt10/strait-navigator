@@ -34,9 +34,10 @@ export const MAX_BOOST_CHARGES = 2;
 
 // One authored field on the wide straight after drone 2 and before the -533 missile
 // gap. Offsets are from the channel centre, so the field follows the route. Two
-// staggered rows: a slalom through the middle, or open water along either bank.
+// staggered rows: a slalom through the middle, or open water along either bank. The middle
+// mine of the first row sits on the line a boat holding straight from the start would take.
 export const MINE_FIELDS = [
-  {name: 'Straight gate', rows: [{z: -464, offsets: [-27, -2, 24]}, {z: -502, offsets: [-15, 12]}]},
+  {name: 'Straight gate', rows: [{z: -464, offsets: [-27, 5, 31]}, {z: -502, offsets: [-12, 16]}]},
 ];
 export function mineLayout(fields = MINE_FIELDS) {
   const mines = [];
