@@ -1,0 +1,313 @@
+// Local review harness for the Thumb Arc HUD prototype.
+//
+// Drives a separate headless Chrome (throwaway profile, audio muted) against the local review server
+// through the DevTools protocol, so it can send real simultaneous touch points, cancel touches,
+// rotate the viewport and take screenshots. Nothing leaves this machine: the page is served from
+// 127.0.0.1 by tools/season3/serve.mjs, whose /api answers 503, and every HUD prototype is practice only.
+//
+//   node tools/season3/serve.mjs 4190            (in another shell)
+//   node tools/season3/hud-check.mjs <out-dir> [touch|layout|shots|all]
+//
+// CHROME=/path/to/chrome and SN_URL=http://localhost:4190/ override the defaults.
+import {spawn} from 'node:child_process';
+import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const BASE = process.env.SN_URL || 'http://localhost:4190/';
+const OUT = process.argv[2] || join(tmpdir(), 'sn-hud-check');
+const MODE = process.argv[3] || 'all';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const results = [];
+const check = (name, pass, detail = '') => { results.push({name, pass: !!pass, detail}); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
+
+async function launch() {
+  const profile = await mkdtemp(join(tmpdir(), 'sn-hud-profile-'));
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+    '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    '--disable-extensions', '--disable-sync', '--use-angle=metal', '--enable-gpu', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
+  const url = await new Promise((resolve, reject) => {
+    let text = ''; const timer = setTimeout(() => reject(new Error('Chrome did not start')), 20000);
+    chrome.stderr.on('data', d => { text += d; const m = text.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
+  });
+  const ws = new WebSocket(url); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let id = 0; const pending = new Map(), listeners = [];
+  ws.onmessage = ({data}) => { const msg = JSON.parse(data); if (msg.id && pending.has(msg.id)) { const {resolve, reject} = pending.get(msg.id); pending.delete(msg.id); msg.error ? reject(new Error(`${msg.error.message}`)) : resolve(msg.result); } else listeners.forEach(f => f(msg)); };
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const n = ++id; pending.set(n, {resolve, reject}); ws.send(JSON.stringify({id: n, method, params, sessionId})); });
+  const {targetId} = await send('Target.createTarget', {url: 'about:blank'});
+  const {sessionId} = await send('Target.attachToTarget', {targetId, flatten: true});
+  const s = (method, params) => send(method, params, sessionId);
+  await s('Page.enable'); await s('Runtime.enable');
+  const once = name => new Promise(r => { const f = msg => { if (msg.method === name && msg.sessionId === sessionId) { listeners.splice(listeners.indexOf(f), 1); r(msg.params); } }; listeners.push(f); });
+  const close = async () => { try { ws.close(); } catch {} chrome.kill('SIGTERM'); await sleep(300); await rm(profile, {recursive: true, force: true}); };
+  return {s, once, close};
+}
+
+function page(cdp) {
+  const {s, once} = cdp;
+  const api = {
+    insetsSupported: null,
+    async view(width, height, {dpr = 1, insets = null} = {}) {
+      await s('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: dpr, mobile: width < 1000,
+        screenOrientation: width > height ? {type: 'landscapePrimary', angle: 90} : {type: 'portraitPrimary', angle: 0}});
+      await s('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+      try {
+        const i = insets || {top: 0, bottom: 0, left: 0, right: 0};
+        await s('Emulation.setSafeAreaInsetsOverride', {insets: {top: i.top, topMax: i.top, bottom: i.bottom, bottomMax: i.bottom, left: i.left, leftMax: i.left, right: i.right, rightMax: i.right}});
+        api.insetsSupported = true;
+      } catch { api.insetsSupported = false; }
+    },
+    async goto(url) { const loaded = once('Page.loadEventFired'); await s('Page.navigate', {url}); await loaded; },
+    async eval(expression) {
+      const r = await s('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    },
+    async waitFor(expression, timeout = 20000, step = 100) {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) { try { if (await api.eval(expression)) return true; } catch {} await sleep(step); }
+      return false;
+    },
+    // CDP: touchEnd with points lifts exactly those fingers; touchEnd with none lifts every finger.
+    lift: lifted => api.touch('touchEnd', lifted),
+    touch: (type, points) => s('Input.dispatchTouchEvent', {type, touchPoints: points.map(p => ({x: p.x, y: p.y, id: p.id, radiusX: 8, radiusY: 8, force: 1}))}),
+    key: (type, key) => s('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: {ArrowUp: 38, ArrowRight: 39, Escape: 27}[key] || 0}),
+    center: id => api.eval(`(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}})()`),
+    async tap(id, pointId = 9) { const c = await api.center(id); await api.touch('touchStart', [{...c, id: pointId}]); await sleep(60); await api.touch('touchEnd', []); },
+    dbg: expr => api.eval(`(()=>{const d=globalThis.__snDebug,run=d.run;return (${expr})})()`),
+    async start(query) {
+      await api.goto(`${BASE}?${query}`);
+      if (!await api.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled&&!!globalThis.__snDebug`, 30000)) throw new Error('page did not load');
+      await sleep(800); await api.eval(`document.getElementById('start').click()`);
+      if (!await api.waitFor(`globalThis.__snDebug.state==='playing'`, 30000)) throw new Error('voyage did not start');
+      await sleep(400);
+    },
+    async shot(file) { const {data} = await s('Page.captureScreenshot', {format: 'png'}); await writeFile(file, Buffer.from(data, 'base64')); },
+    async driveTo(z, timeout = 240000) { await api.key('keyDown', 'ArrowUp'); const ok = await api.waitFor(`globalThis.__snDebug.run.z<=${z}||globalThis.__snDebug.state!=='playing'`, timeout, 50); return ok; },
+  };
+  return api;
+}
+
+const ARC = 'look=public&s3=D&charge=1&hud=arc&intro=off';
+
+async function touchTests(p) {
+  await p.view(390, 844); await p.start(ARC);
+  const fps = await p.eval(`new Promise(r=>{let n=0;const t0=performance.now();const f=()=>{n++;if(performance.now()-t0<2000)requestAnimationFrame(f);else r(n/2)};requestAnimationFrame(f)})`);
+  console.log(`headless frame rate ~${fps.toFixed(0)} fps (software timing, not a performance measurement)`);
+  const j = await p.center('joystick');
+
+  // 1. Joystick and Boost at the same time.
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x, y: j.y - 30}]); await sleep(200);
+  const in1 = await p.dbg('d.input()'), b = await p.center('arc-boost');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y - 30}, {id: 2, x: b.x, y: b.y}]); await sleep(250);
+  const boosted = await p.dbg('run.boostUntil>run.time&&run.boostCharges===0'), in2 = await p.dbg('d.input()');
+  await p.lift([{id: 2, x: b.x, y: b.y}]); await sleep(120);
+  const kept = await p.eval(`({held:document.getElementById('joystick').classList.contains('arc-held'),cruise:!document.getElementById('cruise-stop').classList.contains('hidden'),pressed:document.getElementById('arc-boost').classList.contains('pressed')})`);
+  await p.touch('touchMove', [{id: 1, x: j.x + 28, y: j.y - 24}]); await sleep(200);
+  const in3 = await p.dbg('d.input()'), stick = await p.eval(`document.getElementById('stick').style.transform`);
+  check('Joystick and Boost together: boost fires while the joystick finger keeps steering', in1.throttle > 0 && boosted && in2.throttle > 0 && in3.steer > 0 && in3.throttle > 0 && kept.held && !kept.cruise && !kept.pressed, `before ${JSON.stringify(in1)}, during ${JSON.stringify(in2)}, after lifting the boost finger ${JSON.stringify(kept)} then ${JSON.stringify(in3)}, stick ${stick}`);
+  await p.touch('touchEnd', []); await sleep(200);
+  const cruise = await p.dbg(`({input:d.input(),stop:!document.getElementById('cruise-stop').classList.contains('hidden')})`);
+  check('Releasing the joystick keeps the existing cruise behaviour', cruise.input.throttle > 0 && cruise.input.steer === 0 && cruise.stop, JSON.stringify(cruise));
+  await p.tap('cruise-stop', 5); await sleep(150);
+  check('Stop cruise still works in the Arc layout', (await p.dbg('d.input().throttle')) === 0);
+  const boostView = await p.eval(`({cls:document.getElementById('arc-boost').className,ring:getComputedStyle(document.querySelector('#arc-boost .arc-timer')).strokeDashoffset,badge:document.querySelector('#arc-boost .arc-badge text').textContent})`);
+  check('Boost shows its active state, duration ring and charge badge', /active/.test(boostView.cls) && parseFloat(boostView.ring) > 0 && parseFloat(boostView.ring) < 100 && boostView.badge === '0', JSON.stringify(boostView));
+
+  // 2. Steering while opening the map; rapid taps toggle it once.
+  const m = await p.center('arc-map');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x + 30, y: j.y - 25}]); await sleep(150);
+  await p.touch('touchStart', [{id: 1, x: j.x + 30, y: j.y - 25}, {id: 2, x: m.x, y: m.y}]); await p.lift([{id: 2, x: m.x, y: m.y}]);
+  await p.touch('touchStart', [{id: 1, x: j.x + 30, y: j.y - 25}, {id: 3, x: m.x, y: m.y}]); await p.lift([{id: 3, x: m.x, y: m.y}]); await sleep(200);
+  const mapState = await p.dbg(`({open:document.body.classList.contains('arc-map-open'),steer:d.input().steer,shown:getComputedStyle(document.getElementById('map-toggle')).display})`);
+  check('Map opens from the chevron while the other thumb steers', mapState.open && mapState.shown !== 'none' && mapState.steer > 0, JSON.stringify(mapState));
+  check('A rapid double tap toggles the map once, not open-then-closed', mapState.open);
+  await p.touch('touchEnd', []); await sleep(400); await p.tap('arc-map', 4); await sleep(150);
+  check('Map closes from the chevron', !(await p.eval(`document.body.classList.contains('arc-map-open')`)));
+  await p.tap('cruise-stop', 5).catch(() => {});
+
+  // 3. Touch cancellation does not leave input or pressed states behind.
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x, y: j.y - 35}]); await sleep(120);
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y - 35}, {id: 2, x: b.x, y: b.y}]); await sleep(80);
+  await p.touch('touchCancel', []); await sleep(200);
+  const cancelled = await p.dbg(`({input:d.input(),held:document.getElementById('joystick').classList.contains('arc-held'),pressed:document.querySelectorAll('.arc-eq.pressed').length,cruise:!document.getElementById('cruise-stop').classList.contains('hidden')})`);
+  check('Cancelled touches clear steering, cruise and pressed states', cancelled.input.throttle === 0 && cancelled.input.steer === 0 && !cancelled.held && !cancelled.pressed && !cancelled.cruise, JSON.stringify(cancelled));
+
+  // 4. Pause while steering: the simulation and timers stop, and nothing is stuck afterwards.
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x, y: j.y - 35}]); await sleep(150);
+  const pz = await p.center('arc-pause');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y - 35}, {id: 2, x: pz.x, y: pz.y}]); await p.lift([{id: 2, x: pz.x, y: pz.y}]); await sleep(150);
+  const before = await p.dbg('({state:d.state,t:run.time,z:run.z,boost:run.boostUntil})'); await sleep(1200);
+  const after = await p.dbg('({state:d.state,t:run.time,z:run.z,boost:run.boostUntil})');
+  check('Pause button pauses while the joystick is held, and the run stops advancing', before.state === 'paused' && after.t === before.t && after.z === before.z && after.boost === before.boost, `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+  const menu = await p.eval(`[...document.querySelectorAll('#pause .arc-menu button:not(.hidden)')].map(b=>b.textContent).concat(document.querySelector('#pause .arc-pause-meta')?.textContent||'')`);
+  check('Pause menu lists resume, restart, camera, sound, shake, how to play and voyage time', ['Restart voyage', 'Camera: ', 'Sound:', 'Camera shake'].every(t => menu.some(x => x.startsWith(t))) && /Voyage time \d\d:\d\d/.test(menu.at(-1)) && await p.eval(`!!document.querySelector('#pause .arc-howto')&&!!document.getElementById('resume')`), menu.join(' | '));
+  const sound0 = await p.eval(`document.getElementById('audio').getAttribute('aria-label')`);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent.startsWith('Sound')).click()`);
+  const sound1 = await p.eval(`({label:document.getElementById('audio').getAttribute('aria-label'),menu:[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent.startsWith('Sound')).textContent})`);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent.startsWith('Sound')).click()`);
+  check('Sound toggle in the pause menu drives the existing sound control', sound0 !== sound1.label && /Sound: off/.test(sound1.menu), `${sound0} → ${sound1.label}`);
+  const cam0 = await p.eval(`document.getElementById('camera-toggle').textContent`);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent.startsWith('Camera:')).click()`);
+  const cam1 = await p.eval(`document.getElementById('camera-toggle').textContent`);
+  check('Camera choice in the pause menu drives the existing camera control', cam0 !== cam1, `${cam0} → ${cam1}`);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent.startsWith('Camera:')).click()`);
+  const rs = await p.center('resume');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y - 35}, {id: 3, ...rs}]); await p.lift([{id: 3, ...rs}]); await sleep(300);
+  const resumed = await p.dbg('({state:d.state,input:d.input()})');
+  await p.touch('touchMove', [{id: 1, x: j.x + 30, y: j.y - 35}]); await sleep(150); const moved = await p.dbg('d.input()');
+  await p.touch('touchEnd', []); await sleep(150); const released = await p.dbg('d.input()');
+  check('After resume a finger still on the joystick does not steer or set cruise (no stuck input)', resumed.state === 'playing' && resumed.input.throttle === 0 && moved.throttle === 0 && moved.steer === 0 && released.throttle === 0, `${JSON.stringify(resumed)} ${JSON.stringify(moved)} ${JSON.stringify(released)}`);
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x, y: j.y - 30}]); await sleep(150);
+  check('A new touch steers normally after resume', (await p.dbg('d.input().throttle')) > 0);
+  await p.touch('touchCancel', []);
+
+  // 5. Restart during an active boost.
+  await p.tap('arc-pause', 2); await sleep(200);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent==='Restart voyage').click()`);
+  await p.waitFor(`globalThis.__snDebug.state==='playing'&&globalThis.__snDebug.run.time<2`, 20000); await sleep(400);
+  await p.tap('arc-boost', 6); await sleep(250);
+  const active = await p.dbg('run.boostUntil>run.time');
+  await p.tap('arc-pause', 2); await sleep(200);
+  await p.eval(`[...document.querySelectorAll('#pause .arc-menu button')].find(b=>b.textContent==='Restart voyage').click()`);
+  await p.waitFor(`globalThis.__snDebug.state==='playing'&&globalThis.__snDebug.run.time<2`, 20000); await sleep(500);
+  const restarted = await p.dbg(`({boostLeft:Math.max(0,run.boostUntil-run.time),charges:run.boostCharges,cls:document.getElementById('arc-boost').className,badge:document.querySelector('#arc-boost .arc-badge text').textContent,paused:!document.getElementById('pause').classList.contains('hidden')})`);
+  check('Restart during an active boost starts clean: no boost running, one charge, ready button', active && restarted.boostLeft === 0 && restarted.charges === 1 && /ready/.test(restarted.cls) && restarted.badge === '1' && !restarted.paused, JSON.stringify(restarted));
+
+  // 6. Rapid Boost taps spend one charge.
+  const b2 = await p.center('arc-boost');
+  for (let i = 0; i < 3; i++) { await p.touch('touchStart', [{id: 20 + i, ...b2}]); await p.touch('touchEnd', []); await sleep(40); }
+  await sleep(200);
+  check('Three rapid Boost taps spend exactly one charge', (await p.dbg('run.boostsUsed')) === 1 && (await p.dbg('run.boostCharges')) === 0, `used ${await p.dbg('run.boostsUsed')}`);
+
+  // 7. Joystick and Intercept together, once a drone is in range; then the missile warning with dialogue.
+  await p.key('keyDown', 'ArrowUp');
+  const ready = await p.waitFor(`document.getElementById('arc-intercept').classList.contains('ready')||globalThis.__snDebug.state!=='playing'`, 240000, 50);
+  await p.key('keyUp', 'ArrowUp');
+  if (ready && await p.dbg(`d.state==='playing'`)) {
+    const left0 = await p.dbg('run.interceptsLeft'), ic = await p.center('arc-intercept');
+    await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x - 20, y: j.y - 35}]); await sleep(120);
+    for (let i = 0; i < 3; i++) { await p.touch('touchStart', [{id: 1, x: j.x - 20, y: j.y - 35}, {id: 30 + i, ...ic}]); await p.lift([{id: 30 + i, ...ic}]); await sleep(30); }
+    await sleep(200);
+    const after1 = await p.dbg(`({left:run.interceptsLeft,input:d.input(),badge:document.querySelector('#arc-intercept .arc-badge text').textContent,cls:document.getElementById('arc-intercept').className,held:document.getElementById('joystick').classList.contains('arc-held')})`);
+    check('Joystick and Intercept together: three quick taps make one intercept, steering unbroken, badge updated', after1.left === left0 - 1 && after1.input.throttle > 0 && after1.input.steer < 0 && after1.held && after1.badge === String(after1.left) && !/pressed/.test(after1.cls), `${left0} → ${JSON.stringify(after1)}`);
+    await p.touch('touchEnd', []);
+  } else check('Joystick and Intercept together', false, 'no intercept target came into range');
+
+  await p.key('keyDown', 'ArrowUp');
+  const warned = await p.waitFor(`document.getElementById('reading').classList.contains('missile')&&document.getElementById('toast').classList.contains('show')||globalThis.__snDebug.state!=='playing'`, 240000, 50);
+  await p.key('keyUp', 'ArrowUp');
+  if (warned && await p.dbg(`d.state==='playing'`)) {
+    const stack = await p.eval(`(()=>{const r=id=>{const b=document.getElementById(id).getBoundingClientRect();return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,h:b.height}};return {reading:r('reading'),toast:r('toast'),text:document.getElementById('readout').textContent,sub:document.getElementById('toast').textContent,lh:parseFloat(getComputedStyle(document.getElementById('toast')).lineHeight)}})()`);
+    await p.shot(join(OUT, 'arc-missile-warning-390x844.png'));
+    check('Missile warning stays above the dialogue, both visible, dialogue at most two lines', stack.reading.bottom <= stack.toast.top && stack.toast.h <= stack.lh * 2 + 14, `${stack.text} / ${stack.sub}`);
+  } else check('Missile warning with dialogue', false, 'no missile warning with dialogue reached');
+}
+
+// ---- Layout sweep ----------------------------------------------------------------------------
+const SIZES = [[320, 568], [360, 800], [375, 812], [390, 844], [412, 915], [430, 932], [844, 390], [1440, 900]];
+const INSETS = {'390x844 iPhone insets': [390, 844, {top: 47, bottom: 34, left: 0, right: 0}], '844x390 iPhone insets': [844, 390, {top: 0, bottom: 21, left: 47, right: 47}]};
+const MEASURE = `(()=>{
+  const vw=innerWidth,vh=innerHeight,rect=n=>{const b=n.getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,w:b.width,h:b.height}};
+  const hit=n=>{const b=rect(n),m=48,gx=Math.max(0,(m-b.w)/2),gy=Math.max(0,(m-b.h)/2);return {l:b.l-gx,t:b.t-gy,r:b.r+gx,b:b.b+gy,w:Math.max(b.w,m),h:Math.max(b.h,m)}};
+  const vis=n=>!!n&&getComputedStyle(n).display!=='none'&&getComputedStyle(n).visibility!=='hidden'&&n.getBoundingClientRect().width>0;
+  const toast=document.getElementById('toast');toast.textContent='Trump, archive clip: “We are going to win so much, you may even get tired of winning.”';toast.classList.add('show');
+  const cruise=document.getElementById('cruise-stop');cruise.classList.remove('hidden');
+  const out={};const add=(k,n,h)=>{if(vis(n))out[k]=h?hit(n):rect(n)};
+  add('bar',document.getElementById('arc-bar'));add('pause',document.getElementById('arc-pause'),1);add('chevron',document.getElementById('arc-map'));
+  add('intercept',document.getElementById('arc-intercept'),1);add('boost',document.getElementById('arc-boost'),1);
+  add('shield',document.getElementById('arc-shield'),1);add('repair',document.getElementById('arc-repair'),1);
+  add('joystick',document.getElementById('joystick'));add('cruise',cruise,1);add('notes',document.getElementById('arc-notes'));
+  const bar=document.getElementById('arc-bar'),clipped=[...bar.querySelectorAll('.arc-cell')].some(c=>c.scrollWidth>c.clientWidth+1);
+  const lines=Math.round((toast.getBoundingClientRect().height-12)/parseFloat(getComputedStyle(toast).lineHeight));
+  document.body.classList.add('arc-map-open');const map=rect(document.getElementById('map-toggle')),notesOpen=rect(document.getElementById('arc-notes'));document.body.classList.remove('arc-map-open');
+  cruise.classList.add('hidden');toast.classList.remove('show');
+  const cs=getComputedStyle(document.documentElement);
+  return {vw,vh,out,map,notesOpen,clipped,lines,safe:{top:parseFloat(getComputedStyle(document.body).getPropertyValue('--probe-top'))||0}};
+})()`;
+function overlaps(a, b) { return a.l < b.r - .5 && b.l < a.r - .5 && a.t < b.b - .5 && b.t < a.b - .5; }
+
+async function layoutSweep(p) {
+  const cases = SIZES.map(([w, h]) => [`${w}x${h}`, w, h, null]).concat(Object.entries(INSETS).map(([k, [w, h, i]]) => [k, w, h, i]));
+  for (const [name, w, h, insets] of cases) {
+    await p.view(w, h, {insets});
+    if (insets && !p.insetsSupported) { check(`Layout ${name}`, false, 'this Chrome cannot emulate safe-area insets'); continue; }
+    await p.start(ARC + '&slots=1');
+    const m = await p.eval(MEASURE), problems = [];
+    const inset = insets || {top: 0, bottom: 0, left: 0, right: 0};
+    for (const [k, r] of Object.entries(m.out)) {
+      if (r.l < inset.left - .5 || r.t < inset.top - .5 || r.r > m.vw - inset.right + .5 || r.b > m.vh - inset.bottom + .5) problems.push(`${k} outside the safe area`);
+    }
+    const keys = Object.keys(m.out).filter(k => k !== 'bar');
+    for (let i = 0; i < keys.length; i++) for (let k = i + 1; k < keys.length; k++) {
+      const a = keys[i], b = keys[k];
+      if (a === 'pause' || b === 'pause') continue; // inside the bar by design
+      if (overlaps(m.out[a], m.out[b])) problems.push(`${a} overlaps ${b}`);
+    }
+    for (const k of keys) if (!['pause', 'chevron'].includes(k) && overlaps(m.out.bar, m.out[k])) problems.push(`bar overlaps ${k}`);
+    for (const k of ['intercept', 'boost', 'shield', 'repair', 'joystick', 'cruise', 'bar', 'chevron']) if (m.out[k] && overlaps(m.map, m.out[k]) && k !== 'chevron') problems.push(`open map overlaps ${k}`);
+    if (overlaps(m.map, m.notesOpen)) problems.push('open map overlaps notifications');
+    for (const k of ['intercept', 'boost', 'shield', 'repair', 'joystick', 'cruise']) if (m.out[k] && overlaps(m.notesOpen, m.out[k])) problems.push(`notifications overlap ${k}`);
+    if (m.clipped) problems.push('status bar text clipped');
+    if (m.lines > 2) problems.push(`dialogue ${m.lines} lines`);
+    check(`Layout ${name}: no overlaps, inside the safe area, bar not clipped, dialogue ≤ 2 lines`, !problems.length, problems.join('; ') || `dialogue ${m.lines} lines`);
+    if (name === '390x844 iPhone insets' || name === '844x390 iPhone insets') await p.shot(join(OUT, `arc-layout-${name.replace(/ /g, '-')}.png`));
+  }
+  // Rotation while steering.
+  await p.view(390, 844); await p.start(ARC);
+  const j = await p.center('joystick');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await p.touch('touchMove', [{id: 1, x: j.x, y: j.y - 30}]); await sleep(150);
+  await p.view(844, 390); await sleep(400);
+  const rotated = await p.eval(MEASURE), probs = [];
+  for (const [k, r] of Object.entries(rotated.out)) if (r.r > rotated.vw + .5 || r.b > rotated.vh + .5) probs.push(`${k} off screen`);
+  await p.touch('touchEnd', []); await sleep(200);
+  const j2 = await p.center('joystick');
+  await p.touch('touchStart', [{id: 2, x: j2.x, y: j2.y}]); await p.touch('touchMove', [{id: 2, x: j2.x + 25, y: j2.y - 25}]); await sleep(150);
+  const steer = await p.dbg('d.input()'); await p.touch('touchEnd', []);
+  check('Rotation mid-voyage: layout follows, joystick works at its new place', !probs.length && j2.x > 600 && steer.steer > 0 && steer.throttle > 0, `${probs.join('; ')} joystick now at ${Math.round(j2.x)},${Math.round(j2.y)}`);
+}
+
+// ---- Matching screenshots --------------------------------------------------------------------
+async function screenshots(p) {
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    for (const hud of ['classic', 'arc']) {
+      await p.view(w, h, {dpr: 2}); await p.start(`look=public&s3=D&charge=1&hud=${hud}&intro=off`);
+      await p.driveTo(-400); await p.key('keyUp', 'ArrowUp');
+      await p.eval(`document.getElementById('toast').classList.remove('show')`);
+      await sleep(120); await p.shot(join(OUT, `${hud}-${w}x${h}.png`));
+      const z = await p.dbg('Math.round(run.z)'); console.log(`shot ${hud} ${w}x${h} at z ${z}`);
+    }
+  }
+  await p.view(390, 844, {dpr: 2}); await p.start(ARC + '&slots=1');
+  await p.driveTo(-200); await p.key('keyUp', 'ArrowUp');
+  await p.tap('arc-map'); await sleep(300); await p.shot(join(OUT, 'arc-map-open-slots-390x844.png'));
+  await p.tap('arc-pause'); await sleep(300); await p.shot(join(OUT, 'arc-pause-menu-390x844.png'));
+}
+
+async function probe(p) {
+  // Does a plain click handler see a tap made while another finger is held elsewhere?
+  await p.view(390, 844); await p.start(ARC);
+  await p.eval(`(()=>{const b=document.createElement('button');b.id='probe-btn';b.textContent='probe';b.style.cssText='position:fixed;left:150px;top:300px;width:90px;height:60px;z-index:99';globalThis.__clicks=0;b.onclick=()=>__clicks++;document.body.append(b)})()`);
+  const j = await p.center('joystick'), t = await p.center('probe-btn');
+  await p.touch('touchStart', [{id: 1, ...t}]); await sleep(60); await p.touch('touchEnd', []); await sleep(300);
+  const alone = await p.eval('__clicks');
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}]); await sleep(60);
+  await p.touch('touchStart', [{id: 1, x: j.x, y: j.y}, {id: 2, ...t}]); await sleep(60); await p.lift([{id: 2, ...t}]); await sleep(300);
+  const whileHeld = await p.eval('__clicks') - alone; await p.touch('touchEnd', []);
+  console.log(`plain onclick: single tap -> ${alone} click(s); tap while another finger is held -> ${whileHeld} click(s)`);
+}
+
+const cdp = await launch(), p = page(cdp);
+await mkdir(OUT, {recursive: true});
+try {
+  if (MODE === 'probe') await probe(p);
+  if (MODE === 'all' || MODE === 'touch') await touchTests(p);
+  if (MODE === 'all' || MODE === 'layout') await layoutSweep(p);
+  if (MODE === 'all' || MODE === 'shots') await screenshots(p);
+} catch (e) { check('harness', false, e.stack); }
+finally { await cdp.close(); }
+await writeFile(join(OUT, `results-${MODE}.json`), JSON.stringify(results, null, 2));
+const failed = results.filter(r => !r.pass).length;
+console.log(`${results.length - failed}/${results.length} checks passed.`);
+process.exit(failed ? 1 : 0);

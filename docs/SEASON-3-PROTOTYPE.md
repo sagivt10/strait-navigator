@@ -17,6 +17,9 @@ Status as of 2026-12-22. Branch `season3-prototype`, based on the M5 candidate `
 | `season3-tests.mjs` | Freeze, equivalence, mine, boost, replay, scoring and switch checks. Picked up by `npm test`. |
 | `season3-simulate.mjs` | Autopilot and balance table: `node season3-simulate.mjs`. |
 | `tools/season3/serve.mjs` | Review server: `127.0.0.1` only, `/api` refused. |
+| `dist/hud-arc.js` | Thumb Arc mobile HUD (Option B) and the lobby HUD switch. Presentation only. |
+| `hud-arc-tests.mjs` | HUD switch, presentation-only, practice-only, geometry, state and contrast checks. Picked up by `npm test`. |
+| `tools/season3/hud-check.mjs` | Multi-touch, layout and screenshot harness (headless Chrome over the DevTools protocol, throwaway profile). |
 
 Season 2 is frozen. `dist/logic.js`, `scoring.js`, `replay.js`, the server, the Netlify function and both migrations are byte-identical to `bf87418`, and the tests pin them by hash. With both features off, the Season 3 module reproduces Season 2 voyage by voyage across 126 voyages, and those recordings verify on the Season 2 replay.
 
@@ -29,11 +32,27 @@ Season 2 is frozen. `dist/logic.js`, `scoring.js`, `replay.js`, the server, the 
 
 All four are practice: no ranked ticket is requested and nothing is submitted. On any other host, or without `?s3=`, the game is the M5 candidate.
 
-## Open issues
+## Thumb Arc HUD (localhost only, added 2026-12-22)
+`?hud=arc` or `?hud=classic`, independent of `?s3=`. The lobby panel has a HUD row (Classic / Thumb Arc) and a "Preview future slots" box (`&slots=1`). For example `?look=public&s3=D&charge=1&hud=arc`. Both HUDs run the same rules, and every `?hud=` voyage is practice. The Arc layout applies on any device, so a desktop with a mouse previews it directly; the keyboard (arrows, Space/E, Q/F) keeps working, and Escape pauses.
+
+What it does:
+- Right thumb: the existing joystick element, moved to the bottom-right (centre 314,749 at 390×844, 120 px ring, 42 px thumb) and restyled. Same handlers, `helmDrag` maths, dead zone and cruise.
+- Left thumb: Intercept (58 px, cyan, charge badge, ready/unavailable/empty) and Boost (46 px with a 48 px hit area, amber, charge badge, 8 s ring). Both fire on pointerdown, ignore repeats within 300 ms and work while another finger holds the joystick. Boost appears only in C and D.
+- Shield and repair slots are a preview only (`&slots=1`): dashed, not buttons, no new mechanics.
+- Top bar: hull pips (a `--hull` fraction is already set, for a later continuous bar), distance to the harbour, knots, pause. The chevron below it opens the existing minimap.
+- One notification stack under the bar: threat readout, then the mine warning, then feedback and dialogue (at most two lines), then the passive crate cue. A subtitle can never hide a warning.
+- Pause menu: the existing pause overlay, plus Restart, Camera, Sound, Camera shake, How to play and voyage time. Pausing stops the run clock, damage, boost time and replay frames. After resuming, a finger still on the joystick is ignored until it is lifted, so no input is stuck.
+
+Deviations from the reference: the bar is 24 px from the top or 6 px below the safe area, whichever is lower. The map is the existing rectangular course map, not the reference's round radar. The chevron's 56×48 touch area reaches up into the bar. Elapsed time moved to the pause menu. The classic supply panel became a one-line cue.
+
+Checked in headless Chrome (emulation, not a phone): 18/18 multi-touch checks, 11/11 layout checks (eight sizes from 320×568 to 1440×900, both iPhone safe-area cases, rotation mid-voyage). Performance was measured in the desktop browser on the same scripted voyage: Arc p95 18.1–18.2 ms against Classic 17.7–17.8 ms, about 2–3 %, with identical frame counts.
+
 - The mine field's effect on win rate is not yet measured with people. The autopilot is tuned to Season 2 timing, so its win rates mostly reflect arrival-time shifts at the next drone pair.
 - Boosting at missile warnings looks like the dominant use of the stored boost (autopilot: 27/40 wins vs 22/40 for A). Owner play should confirm or refute this.
 - The supply cue still says "Speed ×2" (Season 2 wording). The boost is ×1.84.
-- No physical phone has been tested. Only the desktop browser and a 375×812 emulated viewport were checked.
+- No physical phone has been tested. Only the desktop browser and emulated viewports were checked, for the HUD as well.
+- Classic HUD, found while testing the Arc HUD: a tap on a button that reacts to `click` makes no click while another finger is held (confirmed in Chrome touch emulation). So the M5 Intercept button probably cannot be tapped while steering with the joystick. The Arc buttons avoid this. Physical-device confirmation is pending; M5 was not changed.
+- Classic HUD in phone landscape (width over 600 px) shows the desktop arrow pad, not the joystick.
 
 ## Requirements for the next milestone: version routing (not implemented)
 1. **New versions.** Season 3 gets `BOARD_VERSION` `v22-1` and `REPLAY_VERSION` `v22-replay-1`. Season 2 `v21-1` stays the active board until the official Season 3 release, then moves to the archive selector next to `v20`. No historical score is changed or removed.
