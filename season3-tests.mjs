@@ -147,3 +147,18 @@ const mineRun = (x, z, h, s) => { const r = at({mines: true}, x, z, h, s); r.min
   assert.equal(scoreRun(won).total - scoreRun(mined).total, 700);
   pass('Season 2 scoring: a mine hit costs the same 700 points as any other hit');
 }
+
+// 9. The experiment switch exists only on a local host; anywhere else the game is the M5 candidate.
+{
+  const {season3Variant} = await import('./dist/season3-prototype.js');
+  const place = (hostname, search) => ({hostname, search});
+  for (const host of ['strait-navigator.netlify.app', 'deploy-preview-6--strait-navigator.netlify.app', '192.168.1.20', 'example.com'])
+    assert.equal(season3Variant(place(host, '?s3=D&charge=1')), null, host);
+  assert.equal(season3Variant(place('localhost', '')), null); assert.equal(season3Variant(place('localhost', '?s3=Z')), null);
+  assert.deepEqual(season3Variant(place('localhost', '?s3=d&charge=1')).config, {mines: true, storedBoost: true, startBoostCharges: 1});
+  assert.equal(season3Variant(place('127.0.0.1', '?s3=B&charge=1')).charge, 0, 'no charge without stored boost');
+  assert.deepEqual(season3Variant(place('localhost', '?s3=A')).config, {mines: false, storedBoost: false, startBoostCharges: 0});
+  const game = await readFile('dist/game.js', 'utf8');
+  assert(game.includes('const begin=season3?null:leaderboardClient.begin();'), 'prototype voyages never ask for a ranked ticket');
+  pass('variant switch: off on every non-local host and without ?s3=; A-D parsed; prototype never requests a ranked ticket');
+}
