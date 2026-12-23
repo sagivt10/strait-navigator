@@ -51,7 +51,7 @@ Checked in headless Chrome (emulation, not a phone): 19/19 multi-touch checks, 1
 
 - The mine field's effect on win rate is not yet measured with people. The autopilot is tuned to Season 2 timing, so its win rates mostly reflect arrival-time shifts at the next drone pair.
 - Boosting at missile warnings looks like the dominant use of the stored boost (autopilot: 27/40 wins vs 22/40 for A). Owner play should confirm or refute this.
-- Physical phone: the owner played Variant D with Thumb Arc twice on Android before M6 (one win at 6,392 with one hull point and one starting boost; one loss without a starting boost, judged fair). Two runs say nothing about general difficulty or retention. The M6 changes themselves have only been checked in browser emulation.
+- Physical phone: the owner played Variant D with Thumb Arc twice on Android before M6 (one win at 6,392 with one hull point and one starting boost; one loss without a starting boost, judged fair). Two runs say nothing about general difficulty or retention. On 2026-12-23 the owner tested the M6 build on the same Android phone over the Wi-Fi review server and reported it passed; the details of that session are not recorded here.
 - Fixed in the M5 release (`88ba14b`) and merged here: Chrome makes no click for a tap while another finger is held, so the classic Intercept, map, camera and cruise-stop buttons ignored taps while steering. They now answer the touch itself. In the Arc HUD a tap on the open map also closes it on the touch, not only on a click.
 - Classic HUD in phone landscape (width over 600 px) shows the desktop arrow pad, not the joystick.
 
@@ -74,7 +74,7 @@ Everything below applies to review voyages only (`?s3=` or `?hud=` on a local or
 **Checks (headless Chrome emulation unless stated).** `npm test` 52/52 suites, `npm run verify` PASS, `test:replay` PASS (22 voyages). Touch 19/19, layout 11/11 (320×568 to 1440×900 plus both iPhone safe-area cases and rotation), end states 48/48 (Arc and Classic at 390×844, 844×390 and 360×800: no controls at docking, speech, scorecard or defeat; full 3D view with no empty panel during the speech; Skip; restart restores controls; scorecard shows the total). Frame time, in-app browser on the Mac's GPU, 22 s scripted voyage, Arc: 390×844 p95 18.2 ms before and after; 844×390 p95 18.1 ms before, 18.0 ms after; 1320 frames each. Not measured on a phone.
 
 **Known limitations and deferred.**
-- Not tested on a physical phone after M6.
+- One owner phone test after M6 (Android, reported passed). No other phones, no iPhone, and no frame-time measurement on a phone.
 - The fixes are review-only. The public game has the same split speech view; there it is normally filled by the live leaderboard, but a public voyage with no board data would show the same empty area. Bringing the end-state changes to the public game would be a separate release decision.
 - The speech dialogue is not subtitled during the speech view, as before.
 - The 12 s captions show once per browser tab, not once per player.
