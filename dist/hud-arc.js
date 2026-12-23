@@ -316,7 +316,20 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
   pressable($('arc-pause'), () => actions.pause());
   const setMap = open => { body.classList.toggle('arc-map-open', open); mapButton.setAttribute('aria-expanded', String(open)); mapButton.setAttribute('aria-label', open ? 'Hide navigation map' : 'Show navigation map'); };
   pressable(mapButton, () => setMap(!body.classList.contains('arc-map-open')));
-  $('map-toggle')?.addEventListener('click', () => setMap(false));
+  // A tap on the open map closes it. The game answers touches on the map itself (no click comes while
+  // another finger steers), so close on a touch that lifts inside it as well as on a click.
+  const mapView = $('map-toggle');
+  if (mapView) {
+    let down = null;
+    mapView.addEventListener('pointerdown', e => { down = e.pointerId; });
+    mapView.addEventListener('pointercancel', () => { down = null; });
+    mapView.addEventListener('pointerup', e => {
+      if (e.pointerId !== down) return; down = null;
+      const r = mapView.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) setMap(false);
+    });
+    mapView.addEventListener('click', () => setMap(false));
+  }
 
   // ---- Notification stack: danger, mines, feedback and dialogue, passive cue ----
   const notes = el(document, 'div', {id: 'arc-notes'});

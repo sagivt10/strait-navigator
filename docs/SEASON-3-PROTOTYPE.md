@@ -1,6 +1,6 @@
 # Season 3 prototype: status and next-milestone requirements
 
-Status as of 2026-12-22. Branch `season3-prototype`, based on the M5 candidate `bf87418`. Local only: not pushed, not deployed.
+Status as of 2026-12-23. Branch `season3-prototype`, based on the M5 candidate `bf87418`, with the released M5 (`88ba14b`, tag `sn-m05-cinematic`) merged in. Local only: not pushed, not deployed.
 
 ## Scope (agreed after the Phase B0 review)
 - Floating mines: one authored field, Season 2 hull and damage.
@@ -45,13 +45,13 @@ What it does:
 
 Deviations from the reference: the bar is 24 px from the top or 6 px below the safe area, whichever is lower. The map is the existing rectangular course map, not the reference's round radar. The chevron's 56×48 touch area reaches up into the bar. Elapsed time moved to the pause menu. The classic supply panel became a one-line cue.
 
-Checked in headless Chrome (emulation, not a phone): 18/18 multi-touch checks, 11/11 layout checks (eight sizes from 320×568 to 1440×900, both iPhone safe-area cases, rotation mid-voyage). Performance was measured in the desktop browser on the same scripted voyage: Arc p95 18.1–18.2 ms against Classic 17.7–17.8 ms, about 2–3 %, with identical frame counts.
+Checked in headless Chrome (emulation, not a phone): 19/19 multi-touch checks, 11/11 layout checks (eight sizes from 320×568 to 1440×900, both iPhone safe-area cases, rotation mid-voyage). Performance was measured in the desktop browser on the same scripted voyage: Arc p95 18.1–18.2 ms against Classic 17.7–17.8 ms, about 2–3 %, with identical frame counts.
 
 - The mine field's effect on win rate is not yet measured with people. The autopilot is tuned to Season 2 timing, so its win rates mostly reflect arrival-time shifts at the next drone pair.
 - Boosting at missile warnings looks like the dominant use of the stored boost (autopilot: 27/40 wins vs 22/40 for A). Owner play should confirm or refute this.
 - The supply cue still says "Speed ×2" (Season 2 wording). The boost is ×1.84.
 - No physical phone has been tested. Only the desktop browser and emulated viewports were checked, for the HUD as well.
-- Classic HUD, found while testing the Arc HUD: a tap on a button that reacts to `click` makes no click while another finger is held (confirmed in Chrome touch emulation). So the M5 Intercept button probably cannot be tapped while steering with the joystick. The Arc buttons avoid this. Physical-device confirmation is pending; M5 was not changed.
+- Fixed in the M5 release (`88ba14b`) and merged here: Chrome makes no click for a tap while another finger is held, so the classic Intercept, map, camera and cruise-stop buttons ignored taps while steering. They now answer the touch itself. In the Arc HUD a tap on the open map also closes it on the touch, not only on a click.
 - Classic HUD in phone landscape (width over 600 px) shows the desktop arrow pad, not the joystick.
 
 ## Requirements for the next milestone: version routing (not implemented)

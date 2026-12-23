@@ -123,7 +123,10 @@ async function touchTests(p) {
   const mapState = await p.dbg(`({open:document.body.classList.contains('arc-map-open'),steer:d.input().steer,shown:getComputedStyle(document.getElementById('map-toggle')).display})`);
   check('Map opens from the chevron while the other thumb steers', mapState.open && mapState.shown !== 'none' && mapState.steer > 0, JSON.stringify(mapState));
   check('A rapid double tap toggles the map once, not open-then-closed', mapState.open);
-  await p.touch('touchEnd', []); await sleep(400); await p.tap('arc-map', 4); await sleep(150);
+  const shown = await p.center('map-toggle');
+  await p.touch('touchStart', [{id: 1, x: j.x + 30, y: j.y - 25}, {id: 6, x: shown.x, y: shown.y}]); await sleep(60); await p.lift([{id: 6, x: shown.x, y: shown.y}]); await sleep(200);
+  check('A tap on the open map closes it while the other thumb steers', !(await p.eval(`document.body.classList.contains('arc-map-open')`)));
+  await p.touch('touchEnd', []); await sleep(400); await p.tap('arc-map', 4); await sleep(450); await p.tap('arc-map', 7); await sleep(150);
   check('Map closes from the chevron', !(await p.eval(`document.body.classList.contains('arc-map-open')`)));
   await p.tap('cruise-stop', 5).catch(() => {});
 
