@@ -267,6 +267,20 @@ function setCruise(value){
  $('joystick-mode').textContent=cruiseThrottle?`Course held · ${Math.round(cruiseThrottle*100)}%`:'Drag to steer';
 }
 $('cruise-stop').onclick=()=>{setCruise(0);joy={throttle:0,steer:0};};
+// Touch taps on in-play buttons. Chrome makes no click for a tap while another finger is held (a thumb on
+// the joystick), so these buttons answer the touch itself and ignore the click that may follow it.
+// Intercept fires as the finger lands; the others fire when it lifts inside them, so sliding off cancels.
+// Mouse, pen-as-mouse and keyboard keep the ordinary click.
+function touchTap(button,action,{onDown=false}={}){
+ let pointer=null,touchedAt=-1e9;
+ const fire=e=>{touchedAt=performance.now();action(e);};
+ button.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||button.disabled)return;if(onDown){e.preventDefault();fire(e);}else pointer=e.pointerId;});
+ button.addEventListener('pointerup',e=>{if(e.pointerId!==pointer)return;pointer=null;const r=button.getBoundingClientRect();if(!button.disabled&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)fire(e);});
+ button.addEventListener('pointercancel',e=>{if(e.pointerId===pointer)pointer=null;});
+ button.onclick=e=>{if(e&&e.detail!==0&&performance.now()-touchedAt<600)return;action(e);};
+}
+touchTap($('intercept'),tryIntercept,{onDown:true});
+for(const id of ['map-toggle','camera-toggle','cruise-stop'])touchTap($(id),$(id).onclick);
 function setJoy(e){
  const rect=$('joystick').getBoundingClientRect();
  const result=helmDrag(e.clientX-(rect.left+rect.width/2),e.clientY-(rect.top+rect.height/2),Math.max(22,rect.width/2-24));
