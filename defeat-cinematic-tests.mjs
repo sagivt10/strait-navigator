@@ -1,7 +1,7 @@
 // The defeat cinematic: timeline, sinking pose and the rules that keep it a review-only presentation layer.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {DEFEAT, DEFEAT_LINE, defeatPhase, sinkPose, defeatShot} from './dist/defeat-cinematic.js';
+import {DEFEAT, DEFEAT_LINE, defeatPhase, sinkPose, defeatShot, captainPose} from './dist/defeat-cinematic.js';
 import {ARCHIVE_QUOTES} from './dist/quotes.js';
 
 // 1. Timeline: the brief's beats.
@@ -37,6 +37,11 @@ assert.ok(portrait.back < start.back && portrait.back > landscape.back, 'portrai
 assert.ok(defeatShot(1.6).ahead < 0 && defeatShot(6).ahead > defeatShot(4).ahead, 'aims at what is above water, then at the spot');
 console.log('PASS: defeat camera: pull-back and three-quarter swing, portrait framing');
 
+// 3b. Captain: turns to the camera, closes his hands and raises his right arm before the line starts, and holds it as he goes under.
+for (const k of ['turn', 'fist', 'raise']) { assert.equal(captainPose(.8)[k], 0, `${k}: nothing during the impact`); assert.equal(captainPose(DEFEAT.quote + .2)[k], 1, `${k}: complete as the line starts`); assert.equal(captainPose(5)[k], 1, `${k}: held to the end`); }
+assert.ok(captainPose(1.6).turn > captainPose(1.6).raise, 'he turns before the arm goes up');
+console.log('PASS: defeat captain: turns to the camera, fists closed and right arm up by the line, held while he goes under');
+
 // 4. Source rules: a presentation layer for review voyages only.
 const module = await readFile('dist/defeat-cinematic.js', 'utf8'), game = await readFile('dist/game.js', 'utf8'), audio = await readFile('dist/audio.js', 'utf8');
 assert.ok(!/\brun\./.test(module) && !/from '\.\/(logic|season3-logic|scoring|replay)\.js/.test(module), 'the cinematic never reads or writes the run, and never imports the rules');
@@ -50,4 +55,6 @@ assert.ok(game.includes("function autoPause(){if(starting)pauseAfterStart=true;i
 assert.ok(game.includes('if(defeatFx?.running)soundscape.smooth(soundscape.engine?.gain,0,.3);'), 'the engine fades out under the sinking, through the approved sound module\'s own fader');
 assert.ok(!audio.includes('engine = true'), 'the approved, hash-locked sound module is not changed');
 assert.ok(game.includes("$('again').firstChild.nodeValue=!win&&hudProto?'Try again ':'Sail again ';"), 'public wording unchanged');
+assert.ok(game.includes('animateCaptain(dt);if(defeatFx)poseDefeatCaptain();'), 'the captain pose exists only with the review cinematic');
+assert.ok(!/run\./.test(game.slice(game.indexOf('function poseDefeatCaptain'), game.indexOf('function playDefeatLine'))), 'the captain pose never reads or writes the run');
 console.log('PASS: defeat cinematic is review-only, never touches the run or the ranking, and leaves public behaviour as it was');

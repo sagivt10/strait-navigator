@@ -45,6 +45,9 @@ export function sinkPose(t, side = 1) {
 }
 
 /** Where the camera wants to be at time t, relative to the sinking point: pulls back and swings to a three-quarter view. */
+/** The captain as the ship goes: he turns to the camera, closes his hands and raises his right arm to the sky by the time the line starts. */
+export function captainPose(t) { return {turn: smooth(.9, 1.8, t), fist: smooth(1.3, 1.9, t), raise: smooth(1.45, 2.2, t)}; }
+
 export function defeatShot(t, {aspect = 1, base = {back: 28, up: 11.5, ahead: 27, aim: 2}} = {}) {
   const b = smooth(.4, 3.2, t), look = smooth(.3, 1.6, t), portrait = aspect < 1;   // the eye settles on the ship early; the camera keeps easing back
   return {back: mix(base.back, portrait ? 23 : 17.5, b), up: mix(base.up, portrait ? 7.5 : 6, b), swing: .36 * b,
@@ -243,7 +246,7 @@ export function createDefeatCinematic(THREE, {scene, ship, document, waterAt = n
   }
 
   return {start, update, applyShip, shot, skip, reset,
-    get running() { return running; }, get holding() { return holding; }, get active() { return !!info; },
+    get running() { return running; }, get holding() { return holding; }, get active() { return !!info; }, get time() { return t; },
     get state() { return {running, t: +t.toFixed(3), phase: info ? defeatPhase(t) : 'none', quote: quoteState, plays, skipped, revealed, depth: +depth.toFixed(2), events: events.slice(), shipHidden: hidShip, rings: rings.filter(r => r.mesh.visible).length, subtitle: sub.classList.contains('show') ? sub.textContent : '',
       wallSeconds: info ? +((performance.now() - startedAt) / 1000).toFixed(3) : 0}; }};
 }

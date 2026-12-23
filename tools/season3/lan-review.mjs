@@ -49,7 +49,8 @@ const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.woff2': 'font/woff2', '.ktx2': 'image/ktx2', '.bin': 'application/octet-stream', '.wasm': 'application/wasm'};
 const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob:"};
-const send = (res, status, type, body) => { res.writeHead(status, {...headers, 'Content-Type': type}); res.end(body); };
+// A refused request may still be sending its body; close that connection rather than let a client reuse it mid-body.
+const send = (res, status, type, body) => { res.writeHead(status, {...headers, 'Content-Type': type, ...(status >= 400 ? {Connection: 'close'} : {})}); res.end(body); };
 const deny = (res, status, why) => send(res, status, 'text/plain; charset=utf-8', why);
 
 const server = http.createServer(async (req, res) => {
