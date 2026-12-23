@@ -47,7 +47,7 @@ const place = (hostname, search) => ({hostname, search});
   assert(!/stepRun|createRun|fireIntercept|activateBoost/.test(hud), 'hud-arc.js never steps the simulation or fires equipment itself');
   assert(game.includes("const createRun=options=>season3?Season3.createRun({...options,season3:season3.config}):createSeason2Run(options);"), 'createRun does not depend on the HUD');
   assert(game.includes('const stepRun=season3?Season3.stepRun:stepSeason2Run;'), 'stepRun does not depend on the HUD');
-  assert.equal((game.match(/hudProto/g) || []).length, 12, 'the HUD choice is read in exactly the reviewed places (M6 adds the speech layout and the review end layer)');
+  assert.equal((game.match(/hudProto/g) || []).length, 15, 'the HUD choice is read in exactly the reviewed places (M6 adds the speech layout and the review end layer; the M6 defeat addendum adds Try again, the review defeat card and the defeat cinematic)');
   pass(`presentation only: ${checked} live run states unchanged by the HUD view (frozen copies too); rules independent of the HUD`);
 }
 

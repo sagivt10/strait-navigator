@@ -77,5 +77,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, host, () => {
   console.log(`Season 3 review on this Wi-Fi network (practice only, /api refused):`);
   console.log(`  http://${origin}/?look=public&s3=D&hud=arc`);
+  console.log(`Defeat cinematic shortcut (this practice voyage is lost 3 s in):`);
+  console.log(`  http://${origin}/?look=public&s3=D&hud=arc&defeat=1`);
   console.log('Stop: Ctrl+C here.');
 });

@@ -47,7 +47,7 @@ async function launch() {
 function page(cdp) {
   const {s, once} = cdp;
   const api = {
-    insetsSupported: null,
+    s, insetsSupported: null,
     async view(width, height, {dpr = 1, insets = null} = {}) {
       await s('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: dpr, mobile: width < 1000,
         screenOrientation: width > height ? {type: 'landscapePrimary', angle: 90} : {type: 'portraitPrimary', angle: 0}});
@@ -335,7 +335,7 @@ async function states(p, {sizes = [[390, 844], [844, 390]], huds = ['classic', '
     rec.score = await p.eval(`(document.querySelector('#score-report')?.innerText||'').split('\\n').filter(Boolean).slice(0,14)`);
     await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'&&globalThis.__snDebug.run.time<3`, 30000, 100); await sleep(800); await shot('restart');
     await p.dbg(`(run.health=1,run.invulnerable=0,run.exposure=2,true)`);
-    await p.waitFor(`globalThis.__snDebug.state==='lost'`, 15000, 50); await sleep(2500); await shot('defeat');
+    await p.waitFor(`globalThis.__snDebug.state==='lost'`, 15000, 50); await p.waitFor(`!globalThis.__snDebug.defeat||globalThis.__snDebug.defeat.revealed`, 15000, 50); await sleep(2500); await shot('defeat');
     console.log(`${key}: speech ${rec.speechSeconds}s; states ${STATE_SHOTS.map(n => rec[n]?.state).join(',')}`);
     if (process.env.SN_CHECK_END) {
       const shownAt = n => CONTROLS.filter(c => rec[n]?.visible[c]);
@@ -349,6 +349,176 @@ async function states(p, {sizes = [[390, 844], [844, 390]], huds = ['classic', '
   }
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 1));
   return report;
+}
+
+
+// ---- Defeat cinematic (review voyages) ---------------------------------------------------------
+const LINE = 'Our country is winning again.';
+const SNAP = `(()=>{const r=globalThis.__snDebug.run;return JSON.stringify({x:r.x,z:r.z,heading:r.heading,health:r.health,hits:r.hits,distance:r.distance,time:r.time,state:r.state,lastHit:r.lastHit,missilesDodged:r.missilesDodged,supportCollected:r.supportCollected})})()`;
+const END_HIDDEN = [...CONTROLS, 'arc-bar', 'arc-notes', 'arc-map', 'map-toggle', 'hud', 'toast', 'reading'];
+async function defeatTests(p) {
+  const dir = join(OUT, 'defeat'); await mkdir(dir, {recursive: true});
+  const D = () => p.dbg('d.defeat');
+  const at = (t, timeout = 20000) => p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}||globalThis.__snDebug.defeat?.revealed`, timeout, 10);
+  const shownEnd = async () => { const v = await p.eval(VISIBLE); return END_HIDDEN.filter(id => v[id]); };
+  const card = () => p.eval(`({kicker:document.getElementById('result-kicker').textContent,title:document.getElementById('result-title').textContent,copy:document.getElementById('result-copy').textContent,
+    again:document.getElementById('again').textContent.trim(),againOn:!document.getElementById('again').disabled,shown:!document.getElementById('result').classList.contains('hidden'),
+    stats:[...document.querySelectorAll('#result-stats div')].map(d=>d.innerText.replace(/\s+/g,' ').trim()),body:document.body.className})`);
+  // A trusted tap on Start, so the browser lets the voyage's audio play.
+  async function begin(query, {w = 390, h = 844, touch = true, before = null} = {}) {
+    await p.view(w, h, {dpr: 2});
+    if (!touch) await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.goto(`${BASE}?${query}`);
+    if (!await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled&&!!globalThis.__snDebug`, 30000)) throw new Error('page did not load');
+    await sleep(700); if (before) await before();
+    await p.eval(`document.getElementById('start').scrollIntoView({block:'center'})`); await sleep(250);
+    const c = await p.center('start');
+    if (touch) { await p.touch('touchStart', [{...c, id: 30}]); await sleep(50); await p.touch('touchEnd', []); }
+    else { for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1}); }
+    if (!await p.waitFor(`globalThis.__snDebug.state==='playing'`, 5000)) { await p.eval(`document.getElementById('start').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 30000); }
+    await p.eval(`(async()=>{window.__s2=await import('./logic.js?v=21');window.__sc=await import('./scoring.js?v=21');return true})()`);
+  }
+  const lost = () => p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10);
+  const fresh = async (x, y, id = 40) => { await p.touch('touchStart', [{x, y, id}]); await sleep(40); await p.touch('touchEnd', [{x, y, id}]); };
+
+  // 1. The whole sequence, unskipped: drone lock, portrait, Arc.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`);
+  await p.key('keyDown', 'ArrowUp'); await lost(); await p.key('keyUp', 'ArrowUp');
+  const snap0 = await p.eval(SNAP);
+  await at(.12); check('Defeat: controls, map, top bar and notes hidden from the first frames', !(await shownEnd()).length, (await shownEnd()).join(', '));
+  await at(.3); await p.shot(join(dir, 'arc-390x844-1-impact.png'));
+  await p.key('keyDown', 'ArrowUp'); await sleep(120); await p.key('keyUp', 'ArrowUp');
+  await at(1.8); await p.shot(join(dir, 'arc-390x844-2-sinking.png'));
+  await at(2.4); let d = await D();
+  check('Defeat: the quote starts once, at 2 s, with the exact subtitle', d.plays === 1 && d.quote === 'playing' && d.subtitle === LINE, `plays ${d.plays}, ${d.quote}, "${d.subtitle}", events ${JSON.stringify(d.events)}`);
+  await at(4.38); await p.shot(join(dir, 'arc-390x844-3-punchline.png'));
+  await at(4.95); await p.shot(join(dir, 'arc-390x844-4-empty-water.png'));
+  d = await D(); check('Defeat: the ship is under and only rings and bubbles remain by 5 s', d.rings >= 1 && d.subtitle === '', `rings ${d.rings}, subtitle "${d.subtitle}"`);
+  await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 5000, 10); d = await D();
+  const quoteAt = d.events.find(e => e[0] === 'quote')?.[1], shownAt = d.events.find(e => e[0] === 'played')?.[1];
+  check('Defeat: quote at 2.0 s, scorecard at 5.1 s, and the clock kept to real time', quoteAt >= 1.98 && quoteAt <= 2.1 && shownAt >= 5.09 && shownAt <= 5.25 && Math.abs(d.wallSeconds - d.t) < .35, `quote ${quoteAt}, scorecard ${shownAt}, wall ${d.wallSeconds} vs ${d.t}`);
+  await sleep(1500); await p.shot(join(dir, 'arc-390x844-5-scorecard.png'));
+  const snap1 = await p.eval(SNAP);
+  check('Defeat: the run is not touched during the cinematic (position, hull, distance, time, state)', snap0 === snap1, snap0 === snap1 ? '' : `${snap0} -> ${snap1}`);
+  let c = await card(); const run = JSON.parse(snap1), left = 1800 - Math.floor(Math.min(1800, run.distance));
+  check('Defeat: MISSION FAILED, "So much winning.", the cause, and Try again', c.title === 'MISSION FAILED' && c.copy === 'So much winning.' && c.kicker === 'FINAL HIT · DRONE LOCK' && /^Try again/.test(c.again) && c.againOn && c.shown, JSON.stringify(c));
+  check('Defeat: distance left matches the route the scorecard counts', c.stats.some(t => t.startsWith(`${left.toLocaleString('en-US')} m`)), `${left} m; ${c.stats.join(' | ')}`);
+  const total = await p.eval(`__sc.scoreRun(globalThis.__snDebug.run).total`), shownTotal = await p.eval(`(document.querySelector('#score-report')?.innerText||'').replace(/,/g,'')`);
+  check('Defeat: the scorecard total is the scoring module\'s own total', new RegExp(`(^|\\D)${total}\\s*PTS`).test(shownTotal), `scoreRun ${total}`);
+  await sleep(2500); d = await D(); check('Defeat: no second quote and no subtitle after the scorecard', d.plays === 1 && d.subtitle === '', `plays ${d.plays}`);
+  await p.tap('again', 31); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 20); await sleep(400);
+  let v = await p.eval(VISIBLE); d = await D(); c = await card();
+  check('Defeat: Try again restores the controls and clears the cinematic', v['arc-intercept'] && v.joystick && v['arc-bar'] && d.phase === 'none' && !d.shipHidden && d.rings === 0 && !/sn-defeat/.test(c.body), JSON.stringify({v, d: {phase: d.phase, rings: d.rings, ship: d.shipHidden}}));
+
+  // 2. Mine, skipped by keyboard during the sinking.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=mine`); await lost(); d = await D();
+  await at(1.5); await p.key('keyDown', 'Escape'); await sleep(30); await p.key('keyUp', 'Escape'); await sleep(250); d = await D(); c = await card();
+  check('Mine: final hit from a mine, named on the scorecard', JSON.parse(await p.eval(SNAP)).lastHit === 'mine' && c.kicker === 'FINAL HIT · MINE', c.kicker);
+  check('Skip (Escape) during the sinking: scorecard at once, nothing playing', d.revealed && d.skipped === 'key' && d.subtitle === '' && c.shown, `t ${d.t}, ${d.skipped}`);
+  await sleep(1500); d = await D(); check('Skip before the quote: the quote never starts later', d.plays === 0, `plays ${d.plays}`);
+
+  // 3. Missile: wait for a real salvo, take the last hull point off, hold still.
+  await begin(`look=public&s3=D&hud=arc&intro=off`);
+  await p.driveTo(-250); await p.waitFor(`document.getElementById('reading').classList.contains('missile')||globalThis.__snDebug.state!=='playing'`, 120000, 30);
+  await p.key('keyUp', 'ArrowUp'); await p.dbg('(run.health=1,run.invulnerable=0,run.exposure=0,run.shieldUntil=0,true)');
+  await p.waitFor(`globalThis.__snDebug.state==='lost'||!document.getElementById('reading').classList.contains('missile')`, 20000, 10);
+  const missileHit = JSON.parse(await p.eval(SNAP)).lastHit;
+  if (await p.dbg(`d.state==='lost'`)) {
+    await at(.35); await p.shot(join(dir, 'arc-390x844-missile-impact.png'));
+    await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 8000, 20); c = await card(); d = await D();
+    check('Missile: final hit from a missile plays the full sequence and names it', missileHit === 'missile' && c.kicker === 'FINAL HIT · MISSILE' && d.plays === 1, `${missileHit}, ${c.kicker}, plays ${d.plays}`);
+  } else check('Missile: final hit from a missile plays the full sequence and names it', false, `the salvo missed (state ${await p.dbg('d.state')})`);
+
+  // 4. Boost active at the final hit; 5. two fingers held through the hit; a tap before the guard does nothing.
+  await begin(`look=public&s3=D&charge=1&hud=arc&intro=off&defeat=1`);
+  const joy = await p.center('joystick'), mapButton = await p.center('arc-map');
+  await p.touch('touchStart', [{...joy, id: 1}]); await sleep(40); await p.touch('touchMove', [{x: joy.x, y: joy.y - 40, id: 1}]);
+  await sleep(600); await p.tap('arc-boost', 2); await sleep(300);
+  const boosting = await p.dbg('run.boostUntil>run.time');
+  await p.touch('touchStart', [{x: joy.x, y: joy.y - 40, id: 1}, {...mapButton, id: 3}]);
+  await lost();
+  check('Boost: the final hit lands during an active boost', boosting, `boosting ${boosting}`);
+  await at(.15); await fresh(195, 300, 50); await sleep(80); d = await D();
+  check('Guard: a tap in the first 0.45 s (the last steering or equipment press) does not skip', d.running && !d.skipped, `t ${d.t}`);
+  await at(.7); await p.touch('touchMove', [{x: joy.x + 30, y: joy.y - 50, id: 1}, {...mapButton, id: 3}]); await p.lift([{...mapButton, id: 3}]);
+  await at(1.0); await p.touch('touchEnd', []); await sleep(120); d = await D();
+  check('Held fingers: moving and lifting the fingers already down when the ship was hit does not skip', d.running && !d.skipped, `t ${d.t}`);
+  v = await p.eval(VISIBLE); const cue = await p.eval(`!!document.querySelector('#supply-cue')&&getComputedStyle(document.querySelector('#supply-cue')).visibility!=='hidden'&&getComputedStyle(document.querySelector('#supply-cue')).opacity>0.05`);
+  check('Boost: no boost button, cue or equipment left on screen', !v['arc-boost'] && !v['arc-equip'] && !cue, JSON.stringify({boost: v['arc-boost'], cue}));
+  await at(1.3); await fresh(195, 300, 51); await sleep(120); d = await D();
+  check('Fresh tap after the guard skips to the scorecard', d.revealed && d.skipped === 'tap', `${d.skipped} at ${d.t}`);
+  await p.tap('again', 32); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 20); await sleep(300);
+  v = await p.eval(VISIBLE); check('Restart right after a skip works at once, controls back', v['arc-intercept'] && v['arc-boost'] && v.joystick, JSON.stringify(v));
+
+  // 6. Map open at the final hit.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`); await p.tap('arc-map', 4); await sleep(300);
+  const mapOpen = await p.eval(`document.body.classList.contains('arc-map-open')||document.body.className`); await lost(); await at(.2);
+  const radar = await p.eval(`(()=>{const n=document.getElementById('radar');if(!n)return false;const cs=getComputedStyle(n),b=n.getBoundingClientRect();return b.width>0&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>.05})()`);
+  check('Map open at the final hit: the map is hidden for the cinematic', !radar && !(await shownEnd()).length, `${mapOpen}; radar shown ${radar}`);
+  await p.shot(join(dir, 'arc-390x844-map-open-defeat.png'));
+
+  // 7. Muted: the subtitle still shows, nothing plays, the results still come.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`, {before: () => p.eval(`document.getElementById('audio').click()`)});
+  await lost(); await at(2.5); d = await D();
+  check('Muted: subtitle shown, no audio', d.subtitle === LINE && d.quote === 'silent' && d.plays === 0, `${d.quote}, "${d.subtitle}"`);
+  await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 6000, 20); d = await D();
+  check('Muted: results on time', d.events.some(e => e[0] === 'played' && e[1] < 5.3), JSON.stringify(d.events));
+
+  // 8. Skip in every phase with the Skip button; restart straight after.
+  for (const [phase, t] of [['engine', .7], ['water', 1.6], ['quote', 2.8], ['silence', 4.7]]) {
+    await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`); await lost(); await at(t);
+    const before = await D(); await p.tap('sn-defeat-skip', 60); await sleep(120); d = await D(); c = await card();
+    const stopped = before.quote === 'playing' ? d.quote === 'stopped' : true;
+    check(`Skip in the ${phase} phase (${t} s): scorecard at once, quote stopped`, d.revealed && d.skipped === 'tap' && c.shown && d.subtitle === '' && stopped, `${before.phase} -> ${d.quote}, skipped ${d.skipped}`);
+    await sleep(phase === 'engine' || phase === 'water' ? 1800 : 300); d = await D();
+    check(`Skip in the ${phase} phase: no quote afterwards`, d.plays === (before.plays || 0), `plays ${before.plays} -> ${d.plays}`);
+    await p.tap('again', 33); const back = await p.waitFor(`globalThis.__snDebug.state==='playing'`, 3000, 10); d = await D();
+    check(`Skip in the ${phase} phase: Try again at once`, back && d.phase === 'none', d.phase);
+  }
+
+  // 9. Five defeats in a row, with skips and a full one; then a win on the same page.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`);
+  const loops = [];
+  for (let i = 0; i < 5; i++) {
+    await lost(); const when = [.8, 2.6, null, 1.3, 4.5][i];
+    if (when === null) await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 9000, 20); else { await at(when); await fresh(195, 320, 70 + i); }
+    await sleep(150); d = await D(); loops.push(`${d.skipped || 'full'}@${d.t}:plays${d.plays}`);
+    await p.tap('again', 34); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 5000, 10); await sleep(200);
+  }
+  d = await D(); v = await p.eval(VISIBLE);
+  check('Five defeats and restarts in a row: one quote at most each, nothing left over', loops.every(l => /plays[01]$/.test(l)) && d.phase === 'none' && d.rings === 0 && !d.shipHidden && v['arc-intercept'] && v.joystick, loops.join(' '));
+  // A win after those defeats (the shortcut stays off for a voyage started from the page without it).
+  await begin(`look=public&s3=D&hud=arc&intro=off`);
+  await p.dbg('(run.health=1,run.invulnerable=0,run.exposure=2,true)'); await lost(); await at(.6); await fresh(195, 320, 80); await sleep(150);
+  await p.tap('again', 35); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 5000, 10); await sleep(300);
+  await p.dbg(`(run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,run.z=-__s2.COURSE_LENGTH+2.5,run.x=__s2.DOCK.x,run.heading=0,run.speed=1,true)`);
+  await p.waitFor(`document.body.classList.contains('celebrating-score')`, 30000, 50); await sleep(400); c = await card(); d = await D();
+  check('Victory after a defeat: the speech view as before, nothing of the defeat left', c.title === 'Tremendous docking.' && /^Sail again/.test(c.again) && !/sn-defeat/.test(c.body) && d.phase === 'none' && !d.shipHidden, JSON.stringify({title: c.title, again: c.again, phase: d.phase}));
+
+  // 10. Landscape, full sequence.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`, {w: 844, h: 390}); await p.key('keyDown', 'ArrowUp'); await lost(); await p.key('keyUp', 'ArrowUp');
+  let box = null;
+  for (const [t, name] of [[.3, '1-impact'], [1.8, '2-sinking'], [2.5, ''], [4.38, '3-punchline'], [4.95, '4-empty-water']]) { await at(t); if (name) await p.shot(join(dir, `arc-844x390-${name}.png`)); else box = await p.eval(`(()=>{const r=n=>{const b=document.getElementById(n).getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,h:b.height}};return {sub:r('sn-defeat-sub'),skip:r('sn-defeat-skip'),w:innerWidth,h:innerHeight}})()`); }
+  check('Landscape: subtitle and Skip on screen, apart, Skip at least 48 px tall', box.sub.b <= box.h && box.skip.b <= box.h && box.skip.h >= 48 && !(box.sub.r > box.skip.l && box.sub.b > box.skip.t), JSON.stringify(box));
+  await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 6000, 20); await sleep(1500); await p.shot(join(dir, 'arc-844x390-5-scorecard.png'));
+  c = await card(); check('Landscape: scorecard with Try again', c.shown && /^Try again/.test(c.again), c.again);
+
+  // 11. Desktop, mouse and keyboard: Classic HUD (no touch), a click skips, Enter skips.
+  await begin(`look=public&s3=D&intro=off&defeat=1`, {w: 1280, h: 800, touch: false});
+  const hud = await p.eval(`document.body.classList.contains('hud-arc')?'arc':'classic'`); await lost(); await at(1.2);
+  for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: 640, y: 380, button: 'left', clickCount: 1});
+  await sleep(120); d = await D(); check(`Desktop (${hud} HUD): a mouse click skips`, d.revealed && d.skipped === 'tap', `${d.skipped}`);
+  await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 5000, 10); await lost(); await at(.9);
+  await p.s('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13}); await p.s('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+  await sleep(120); d = await D(); check('Desktop: Enter skips', d.revealed && d.skipped === 'key', `${d.skipped}`);
+  await p.s('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+
+  // 12. Backgrounded mid-quote: straight to the results, the quote stopped, nothing resumes on return.
+  await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`); await lost(); await at(2.6);
+  await p.eval(`dispatchEvent(new Event('blur'))`); await sleep(150); d = await D(); c = await card();
+  check('Backgrounded during the quote: results shown, quote stopped', d.revealed && d.skipped === 'paused' && d.quote === 'stopped' && c.shown, `${d.skipped}, ${d.quote}`);
+  await p.eval(`dispatchEvent(new Event('focus'))`); await sleep(2500); d = await D();
+  check('Back in the foreground: nothing replays', d.plays === 1 && d.subtitle === '', `plays ${d.plays}`);
 }
 
 async function probe(p) {
@@ -368,6 +538,7 @@ const cdp = await launch(), p = page(cdp);
 await mkdir(OUT, {recursive: true});
 try {
   if (MODE === 'probe') await probe(p);
+  if (MODE === 'defeat') await defeatTests(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
   if (MODE === 'all' || MODE === 'touch') await touchTests(p);
   if (MODE === 'all' || MODE === 'layout') await layoutSweep(p);

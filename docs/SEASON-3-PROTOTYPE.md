@@ -61,7 +61,7 @@ Everything below applies to review voyages only (`?s3=` or `?hud=` on a local or
 **End of voyage (the defect from the owner's Android victory screenshot).** Cause: during the closing speech the game splits the screen and reserves up to 58 % of a portrait screen (or 44 % of a landscape one) for seven live leaderboard rows. Review voyages are practice and never load the board, so the panel held about 106 px of content and the rest showed as an empty navy block. The 3D view had already been shrunk to make room. The equipment and joystick also stayed on screen because nothing hid them after docking. Now:
 - Review voyages keep the full 3D view during the speech (`game.js` skips the split when the HUD choice is set) and show a compact card: speech status, score, practice note and a 48 px **Skip speech** button. Skip stops only the speech clip and opens the scorecard at once; without it, the speech plays as before.
 - Controls are hidden from docking on; the top bar, map and notifications are hidden once the voyage is won or lost. Restart brings everything back.
-- Scorecard and defeat: unchanged content and figures; **Sail again** stays pinned at the bottom of the panel.
+- Scorecard and defeat: unchanged content and figures; **Sail again** stays pinned at the bottom of the panel (a lost review voyage says **Try again**, see below).
 
 **Controls.** Thumb Arc is the default on touch devices for Season 3 review voyages. Pull-to-refresh, overscroll and pinch zoom are disabled on the sea for review voyages; overlays still scroll.
 
@@ -79,6 +79,31 @@ Everything below applies to review voyages only (`?s3=` or `?hud=` on a local or
 - The speech dialogue is not subtitled during the speech view, as before.
 - The 12 s captions show once per browser tab, not once per player.
 - The harness reaches the minefield, harbour and loss by moving the ship in the test browser; those screenshots are not natural play.
+
+## M6 addendum: defeat sequence "Our country is winning again" (local, 2026-12-23)
+Review voyages only, like the rest of M6. The public game still opens the scorecard at once when the last hull point goes, with the same sound.
+
+**What happens.** On the final hit the run ends exactly as before: `finish()` settles the result once, ranking (where it applies) is finalised then, and the run is never stepped again. `dist/defeat-cinematic.js` then plays a 5.1 s presentation on top of the finished run:
+- 0–0.4 s: the existing hit reaction and shake; input off; controls, equipment, map, notes and top bar hidden at once.
+- 0.4–1.2 s: the engine fades out (through the sound module's own fader, called from `game.js`; the approved sound module is unchanged), drone beams and lock rings go, the ship coasts on its last speed and the camera pulls back and swings to a three-quarter view (closer in portrait).
+- 1.2–2.0 s: bow-first settling with a slight roll to the open-water side; the hull's dry-deck mask is released so the sea floods the deck; spray and bubbles reuse the existing sea-motion spray.
+- 2.0–4.41 s: the archive clip `trump-country-winning-again.mp3` plays once, ducking the sea; the subtitle "Our country is winning again." shows even when muted. The ship is about three-quarters under when "again" lands.
+- 4.41–5.1 s: the ship is gone; bubbles, two soft rings and about half a second of empty water.
+- 5.1 s: the scorecard. Review losses read **MISSION FAILED** / "So much winning.", the cause from the run's own last hit (`FINAL HIT · MISSILE`, `· MINE` or `· DRONE LOCK`), voyage time, metres left to the harbour (1,800 minus the whole metres the scorecard counts), missiles dodged, the unchanged score breakdown, and **Try again**.
+
+The sinking is a visual transform applied after the normal ship pose each frame; the run's coordinates, score and replay data are not touched (checked: a snapshot of the run is identical before and after the sequence). Review voyages keep this clip out of the random captain lines, so it is never heard just before the defeat.
+
+**Skip.** A subtle **Skip ›** (48 px) bottom right; a fresh tap or click anywhere, or Esc, Enter or Space, also skips. Nothing skips in the first 0.45 s, and fingers already on the screen at the hit are ignored, so the last steering or equipment press cannot skip by accident. Skip stops the clip and opens the scorecard at once; Try again works immediately. Hiding the tab or losing focus also jumps to the scorecard; nothing replays on return.
+
+**Review shortcut.** `&defeat=1` (drone lock) or `&defeat=mine` on a review voyage ends it 3 s in through the game's own damage rules. It exists only where the review switch exists (local or the Wi-Fi review server), never on a ranked voyage, and nothing is submitted (review voyages are practice). The Wi-Fi review server prints this link too.
+
+**Checks (headless Chrome emulation unless stated).** `npm test` 53/53 suites (new `defeat-cinematic-tests.mjs`: timeline, sinking pose, camera, and source rules), `npm run verify` PASS (29 approved assets byte-identical, 120 modules), `test:replay` PASS. `hud-check.mjs defeat` 43/43: drone, mine and missile final hits (the missile is a real salvo after the test browser lowers the hull to one point), boost active at the hit, two fingers held through the hit, map open, muted, Skip in each phase with immediate restart, five defeats in a row, a win after a defeat, landscape, desktop mouse and keyboard, and backgrounding. Touch 19/19, layout 11/11, end states 48/48. Frame time, in-app browser on the Mac's GPU: normal play p95 18.1 ms (390×844) and 18.2 ms (844×390), the same as the committed M6 build; during the sequence p95 18.1 ms in both, worst frame 18.6 ms. Recordings and screenshots are kept locally and not committed. `tools/season3/defeat-video.mjs` records the vertical MP4s (the full sequence, and gameplay from the last seconds before the hit to the scorecard) in headless Chrome, with the game's own sound: a real missile salvo ends the voyage, the recording latency is measured with two marker tones and removed, and the quote lands in the soundtrack within 10 ms of the moment the game starts it. Chrome writes fragmented MP4 with incomplete duration headers; the tool fills them in from the fragments so players show the full length.
+
+**Known limitations.**
+- Not yet seen on a phone. The sinking, framing and subtitle were checked in emulation only.
+- The shortcut and the harness reach the defeat by changing the run in the test browser (hull to one point, or moving onto a mine); the sequence itself then follows from the game's own rules.
+- If the browser's audio is not running at 2.0 s (muted, blocked, missing clip or suspended), the clip is not played at all rather than late; the subtitle and timeline carry on and the scorecard arrives on time.
+- The public game is unchanged; bringing this sequence to it is a separate release decision.
 
 ## Requirements for the next milestone: version routing (not implemented)
 1. **New versions.** Season 3 gets `BOARD_VERSION` `v22-1` and `REPLAY_VERSION` `v22-replay-1`. Season 2 `v21-1` stays the active board until the official Season 3 release, then moves to the archive selector next to `v20`. No historical score is changed or removed.
