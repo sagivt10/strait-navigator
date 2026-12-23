@@ -11,14 +11,19 @@ const place = (hostname, search) => ({hostname, search});
 {
   for (const host of ['strait-navigator.netlify.app', 'example.com', '192.168.1.20', 'localhost.evil.com'])
     for (const q of ['?hud=arc', '?hud=classic', '?hud=arc&slots=1']) assert.equal(hudChoice(place(host, q)), null, `${host}${q}`);
-  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
-    assert.equal(hudChoice(place(host, '')), null);
-    assert.equal(hudChoice(place(host, '?hud=other')), null);
-    assert.deepEqual(hudChoice(place(host, '?hud=arc')), {hud: 'arc', slots: false});
-    assert.deepEqual(hudChoice(place(host, '?hud=ARC&slots=1')), {hud: 'arc', slots: true});
-    assert.deepEqual(hudChoice(place(host, '?hud=classic&slots=1')), {hud: 'classic', slots: false});
+  for (const host of ['strait-navigator.netlify.app', '192.168.1.20']) for (const coarse of [true, false])
+    assert.equal(hudChoice(place(host, '?s3=D'), {coarse}), null, `${host} ?s3=D`);
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) for (const coarse of [true, false]) {
+    assert.equal(hudChoice(place(host, ''), {coarse}), null);
+    assert.equal(hudChoice(place(host, '?hud=other'), {coarse}), null);
+    assert.deepEqual(hudChoice(place(host, '?hud=arc'), {coarse}), {hud: 'arc', slots: false, implicit: false});
+    assert.deepEqual(hudChoice(place(host, '?hud=ARC&slots=1'), {coarse}), {hud: 'arc', slots: true, implicit: false});
+    assert.deepEqual(hudChoice(place(host, '?hud=classic&slots=1'), {coarse}), {hud: 'classic', slots: false, implicit: false});
+    // M6: a Season 3 review voyage without ?hud= gets Thumb Arc on a touch device, Classic with a mouse.
+    assert.deepEqual(hudChoice(place(host, '?s3=D'), {coarse}), {hud: coarse ? 'arc' : 'classic', slots: false, implicit: true});
+    assert.deepEqual(hudChoice(place(host, '?s3=D&hud=classic'), {coarse}), {hud: 'classic', slots: false, implicit: false});
   }
-  pass('HUD switch: off on every non-local host and without ?hud=; arc, classic and the slot preview parsed');
+  pass('HUD switch: off on every non-local host; Arc by default for touch Season 3 review voyages, Classic kept as an option');
 }
 
 // 2. Presentation only: the HUD never writes to the run, and the game builds and steps runs the same way for either HUD.
@@ -42,7 +47,7 @@ const place = (hostname, search) => ({hostname, search});
   assert(!/stepRun|createRun|fireIntercept|activateBoost/.test(hud), 'hud-arc.js never steps the simulation or fires equipment itself');
   assert(game.includes("const createRun=options=>season3?Season3.createRun({...options,season3:season3.config}):createSeason2Run(options);"), 'createRun does not depend on the HUD');
   assert(game.includes('const stepRun=season3?Season3.stepRun:stepSeason2Run;'), 'stepRun does not depend on the HUD');
-  assert.equal((game.match(/hudProto/g) || []).length, 10, 'the HUD choice is read in exactly the reviewed places');
+  assert.equal((game.match(/hudProto/g) || []).length, 12, 'the HUD choice is read in exactly the reviewed places (M6 adds the speech layout and the review end layer)');
   pass(`presentation only: ${checked} live run states unchanged by the HUD view (frozen copies too); rules independent of the HUD`);
 }
 
@@ -52,6 +57,11 @@ const place = (hostname, search) => ({hostname, search});
   assert(game.includes('const begin=season3||hudProto?null:leaderboardClient.begin();'), 'HUD prototypes never ask for a ranked ticket');
   assert(game.includes('if(!season3&&!hudProto)leaderboardClient.board()'), 'HUD prototypes do not fetch the board');
   assert(game.includes("if(hudProto)Object.defineProperty(globalThis,'__snDebug'"), 'the read-only debug view exists only with a HUD prototype');
+  // M6: review-only gating. Season 2 wording and the public speech layout are untouched.
+  assert(game.includes("kind==='boost'?(season3?.config.storedBoost?'Boost +1':'Speed ×2')"), 'Season 2 keeps "Speed ×2"; Season 3 says "Boost +1"');
+  assert(game.includes("$('supply-label').textContent=season3?.config.storedBoost?'Boost active':'Speed ×2';"), 'Season 2 active-boost wording kept');
+  assert(game.includes('const view=celebrationResults&&!hudProto?victoryViewport('), 'only review voyages skip the split speech view');
+  assert(game.includes('reviewEnd=installReviewEnd({document,choice:hudProto,actions:{skip:skipFinale}});'), 'Skip exists only through the review layer');
   pass('HUD prototypes: practice only, no ranked ticket, no board fetch; debug view only behind ?hud= on localhost');
 }
 

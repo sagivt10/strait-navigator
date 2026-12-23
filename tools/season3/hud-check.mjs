@@ -288,6 +288,69 @@ async function screenshots(p) {
   await p.tap('arc-pause'); await sleep(300); await p.shot(join(OUT, 'arc-pause-menu-390x844.png'));
 }
 
+// ---- End states and key moments, per HUD and size (M6) ---------------------------------------
+// To reach the minefield, the harbour or a loss quickly, this moves the ship in the TEST browser only
+// (through the local review hook); nothing is submitted, and the voyage is practice.
+const VISIBLE = `(()=>{const ids=['arc-equip','arc-intercept','arc-boost','joystick','intercept','s3-boost','arc-bar','arc-map','arc-notes','cruise-stop','map-toggle','hud','toast','reading'];
+  const out={};for(const id of ids){const n=document.getElementById(id);if(!n)continue;const b=n.getBoundingClientRect(),cs=getComputedStyle(n);
+  const vis=b.width>0&&b.height>0&&cs.display!=='none'&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>0.05&&b.bottom>0&&b.top<innerHeight&&b.right>0&&b.left<innerWidth;
+  let p=n.parentElement;let hidden=false;while(p){const c=getComputedStyle(p);if(c.display==='none'||c.visibility==='hidden'||parseFloat(c.opacity)<=0.05){hidden=true;break;}p=p.parentElement;}
+  out[id]=vis&&!hidden;}return out;})()`;
+const LAYOUT = `(()=>{const r=id=>{const n=document.getElementById(id)||document.querySelector(id);if(!n)return null;const b=n.getBoundingClientRect();return {t:Math.round(b.top),b:Math.round(b.bottom),h:Math.round(b.height),w:Math.round(b.width)}};
+  const panel=document.querySelector('#result .result.panel');let content=0;if(panel){for(const c of panel.children){const b=c.getBoundingClientRect();if(b.height>0)content=Math.max(content,b.bottom-panel.getBoundingClientRect().top);}}
+  return {vh:innerHeight,canvas:r('sea'),result:r('result'),panel:r('#result .result.panel'),panelContent:Math.round(content),body:document.body.className};})()`;
+export const STATE_SHOTS = ['gameplay', 'missile', 'minefield', 'boost', 'map', 'pause', 'docking', 'victory-speech', 'scorecard', 'restart', 'defeat'];
+const CONTROLS = ['arc-equip', 'arc-intercept', 'arc-boost', 'joystick', 'intercept', 's3-boost', 'cruise-stop'];
+async function states(p, {sizes = [[390, 844], [844, 390]], huds = ['classic', 'arc'], query = 'look=public&s3=D&charge=1', tag = 'states'} = {}) {
+  const dir = join(OUT, tag); await mkdir(dir, {recursive: true});
+  const report = {};
+  for (const [w, h] of sizes) for (const hud of huds) {
+    const key = `${hud}-${w}x${h}`, rec = report[key] = {};
+    const shot = async name => { await sleep(150); await p.shot(join(dir, `${key}-${name}.png`)); rec[name] = {visible: await p.eval(VISIBLE), layout: await p.eval(LAYOUT), state: await p.dbg('d.state')}; };
+    await p.view(w, h, {dpr: 2}); await p.start(`${query}&hud=${hud}&intro=off`);
+    await p.eval(`(async()=>{window.__s3=await import('./season3-logic.js');window.__s2=await import('./logic.js?v=21');return true})()`);
+    await p.driveTo(-250); await p.key('keyUp', 'ArrowUp'); await shot('gameplay');
+    await p.key('keyDown', 'ArrowUp');
+    await p.waitFor(`document.getElementById('reading').classList.contains('missile')||globalThis.__snDebug.state!=='playing'`, 120000, 50);
+    await p.key('keyUp', 'ArrowUp'); await shot('missile'); await p.dbg('(run.invulnerable=60,true)');
+    await p.waitFor(`!document.getElementById('reading').classList.contains('missile')`, 15000, 100); await sleep(1200);
+    await p.dbg(`(run.z=__s3.MINE_FIELD_SPAN.near+32,run.x=__s2.channelAt(run.z).center-11,run.heading=0,run.speed=0,run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,true)`); await sleep(900); await shot('minefield');
+    await p.dbg(`(run.z=__s3.MINE_FIELD_SPAN.far-60,run.x=__s2.channelAt(run.z).center,run.boostCharges=Math.max(1,run.boostCharges),true)`); await sleep(300);
+    await p.key('keyDown', 'q'); await sleep(60); await p.key('keyUp', 'q'); await sleep(700); await shot('boost');
+    if (hud === 'arc') await p.tap('arc-map'); else await p.tap('map-toggle'); await sleep(400); await shot('map');
+    if (hud === 'arc') await p.tap('arc-map', 8); else await p.tap('map-toggle', 8); await sleep(300);
+    await p.eval(`dispatchEvent(new Event('blur'))`); await sleep(400); await shot('pause');
+    await p.eval(`document.getElementById('resume').click()`); await sleep(400);
+    await p.dbg(`(run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,run.z=-__s2.COURSE_LENGTH+2.5,run.x=__s2.DOCK.x,run.heading=0,run.speed=1,run.boostUntil=0,true)`);
+    await p.waitFor(`globalThis.__snDebug.state==='docking'`, 5000, 30); await sleep(700); await shot('docking');
+    await p.waitFor(`document.body.classList.contains('celebrating-score')||globalThis.__snDebug.state==='lost'`, 30000, 100); await sleep(1500); await shot('victory-speech');
+    if (process.env.SN_CHECK_END && hud === 'arc') {
+      const skip = await p.eval(`(()=>{const b=document.getElementById('sn-skip');if(!b)return null;const r=b.getBoundingClientRect();return {w:r.width,h:r.height,shown:getComputedStyle(b).display!=='none'}})()`);
+      check(`${key}: Skip speech button shown during the speech, at least 48 px tall`, skip?.shown && skip.h >= 48, JSON.stringify(skip));
+      await p.tap('sn-skip', 11); await sleep(600);
+      check(`${key}: Skip speech goes straight to the scorecard`, await p.eval(`!document.body.classList.contains('celebrating-score')&&!document.getElementById('result').classList.contains('hidden')&&!document.getElementById('again').disabled`));
+    }
+    rec.speechSeconds = await p.eval(`(async()=>{const t0=performance.now();while(document.body.classList.contains('celebrating-score')&&performance.now()-t0<45000)await new Promise(r=>setTimeout(r,250));return Math.round((performance.now()-t0)/1000)})()`);
+    await sleep(2500); await shot('scorecard');
+    rec.score = await p.eval(`(document.querySelector('#score-report')?.innerText||'').split('\\n').filter(Boolean).slice(0,14)`);
+    await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'&&globalThis.__snDebug.run.time<3`, 30000, 100); await sleep(800); await shot('restart');
+    await p.dbg(`(run.health=1,run.invulnerable=0,run.exposure=2,true)`);
+    await p.waitFor(`globalThis.__snDebug.state==='lost'`, 15000, 50); await sleep(2500); await shot('defeat');
+    console.log(`${key}: speech ${rec.speechSeconds}s; states ${STATE_SHOTS.map(n => rec[n]?.state).join(',')}`);
+    if (process.env.SN_CHECK_END) {
+      const shownAt = n => CONTROLS.filter(c => rec[n]?.visible[c]);
+      for (const n of ['docking', 'victory-speech', 'scorecard', 'defeat']) check(`${key}: no gameplay controls visible at ${n}`, !shownAt(n).length, shownAt(n).join(', '));
+      const sp = rec['victory-speech'].layout, empty = sp.result && sp.panel ? sp.result.h - sp.panel.h : 0;
+      check(`${key}: speech view keeps the full 3D view and has no empty panel`, sp.canvas.h === sp.vh && empty <= 24, `canvas ${sp.canvas.h}/${sp.vh}, empty ${empty}px`);
+      const back = rec.restart.visible;
+      check(`${key}: restart restores the controls`, hud === 'arc' ? back['arc-intercept'] && back['arc-boost'] && back.joystick : back.intercept || back.joystick, JSON.stringify(back));
+      check(`${key}: scorecard shows a points total`, rec.score.some(l => /PTS/.test(l)), rec.score.slice(0, 3).join(' | '));
+    }
+  }
+  await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 1));
+  return report;
+}
+
 async function probe(p) {
   // Does a plain click handler see a tap made while another finger is held elsewhere?
   await p.view(390, 844); await p.start(ARC);
@@ -305,6 +368,7 @@ const cdp = await launch(), p = page(cdp);
 await mkdir(OUT, {recursive: true});
 try {
   if (MODE === 'probe') await probe(p);
+  if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
   if (MODE === 'all' || MODE === 'touch') await touchTests(p);
   if (MODE === 'all' || MODE === 'layout') await layoutSweep(p);
   if (MODE === 'all' || MODE === 'shots') await screenshots(p);

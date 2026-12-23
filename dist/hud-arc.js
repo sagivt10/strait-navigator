@@ -15,12 +15,20 @@ import {isLocal} from './presentation.js';
 import {COURSE_LENGTH, MAX_HEALTH, BOOST_DURATION} from './logic.js?v=21';
 import {MINE_FIELD_SPAN} from './season3-logic.js';
 
-/** The HUD asked for in the address, or null. Always null on a non-local host. */
-export function hudChoice(place = globalThis.location) {
+/** True on a touch-first device (a phone or tablet), false with a mouse. */
+export const coarsePointer = () => !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
+
+/**
+ * The HUD asked for in the address, or null. Always null on a non-local host.
+ * A Season 3 review voyage (?s3=) without ?hud= gets Thumb Arc on a touch device and Classic with a mouse;
+ * ?hud=classic keeps the comparison available everywhere.
+ */
+export function hudChoice(place = globalThis.location, {coarse = coarsePointer()} = {}) {
   if (!isLocal(place)) return null;
-  const query = new URLSearchParams(place.search || ''), hud = (query.get('hud') || '').toLowerCase();
-  if (hud !== 'arc' && hud !== 'classic') return null;
-  return {hud, slots: hud === 'arc' && query.get('slots') === '1'};
+  const query = new URLSearchParams(place.search || ''), asked = (query.get('hud') || '').toLowerCase();
+  const hud = asked === 'arc' || asked === 'classic' ? asked : query.has('s3') ? (coarse ? 'arc' : 'classic') : '';
+  if (!hud) return null;
+  return {hud, slots: hud === 'arc' && query.get('slots') === '1', implicit: hud !== asked};
 }
 
 export const knots = speed => Math.round(Math.abs((Number(speed) || 0) * 1.94384));
@@ -167,6 +175,18 @@ body.hud-arc #toast.show{animation:arc-in .16s ease-out}
 #arc-boost .arc-timer{fill:none;stroke:var(--arc-amber);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
 #arc-boost.active .arc-timer{opacity:1}#arc-boost.active .arc-face{fill:#5a3d07;fill-opacity:.95}
 #arc-boost.unavailable .arc-face{stroke:#ffd06766}
+#arc-boost.ready .arc-face{fill:#5c3f0b;fill-opacity:.95;stroke-width:2.2}#arc-boost.ready .arc-inner{stroke:#ffd06788}#arc-boost.ready{filter:drop-shadow(0 0 5px #ffd06766)}
+.arc-eq.empty .arc-face{stroke-dasharray:3 3}
+.arc-eq.gained{animation:arc-gained .9s ease-out 1}
+@keyframes arc-gained{0%{transform:scale(1)}25%{transform:scale(1.18)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.arc-eq.gained{animation:none}}
+/* First voyage of a tab: short captions on the icon-only controls, gone after 12 s. */
+#arc-hints span{position:fixed;z-index:5;font:700 11px/1 Arial,sans-serif;letter-spacing:.4px;color:#f7feff;background:rgba(6,29,42,.82);
+ padding:5px 8px;border-radius:9px;pointer-events:none;opacity:0;transition:opacity .5s;white-space:nowrap}
+body.arc-hints #arc-hints span{opacity:1}
+#arc-hint-intercept{left:calc(var(--arc-left) + ${ARC_LAYOUT.intercept.x + ARC_LAYOUT.intercept.d / 2 + 8}px);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.intercept.y - 10}px)}
+#arc-hint-boost{left:calc(var(--arc-left) + ${ARC_LAYOUT.boost.x + ARC_LAYOUT.boost.d / 2 + 8}px);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.boost.y - 10}px)}
+#arc-hint-steer{right:calc(var(--arc-right) + ${ARC_LAYOUT.joystick.x}px);transform:translateX(50%);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.joystick.y + ARC_LAYOUT.joystick.d / 2 + 10}px)}
 .arc-eq.empty .arc-face{stroke:#a7c4db66;fill-opacity:.62}.arc-eq.empty .arc-stroke{stroke:#a7c4db99}.arc-eq.empty .arc-fill{fill:#a7c4db55}.arc-eq.empty .arc-badge circle{fill:#a7c4db}
 .arc-eq.pressed .arc-face{fill:#1b917d;fill-opacity:.95;stroke:#fff}#arc-boost.pressed .arc-face{fill:#a8661a}
 .arc-eq.hidden{display:none}
@@ -207,6 +227,7 @@ body.hud-arc.filming :is(#arc-bar,#arc-map,#arc-notes,#arc-equip,.arc-eq){opacit
 body.hud-arc.filming.counting :is(#arc-bar,#arc-map,#arc-notes,#arc-equip,.arc-eq:not(.arc-future)){opacity:1!important;visibility:visible;transition:opacity .9s}
 body.hud-arc.filming.counting .arc-eq:not(.arc-future){pointer-events:auto!important}
 body.hud-arc.filming.counting.arc-slots .arc-future{opacity:.72!important;visibility:visible}
+body.hud-arc.filming:not(.counting) #arc-hints{display:none}
 
 /* Landscape phones: map beside the bar, smaller notification stack. */
 @media (orientation:landscape) and (max-height:500px){
@@ -345,6 +366,11 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
   const shield = el(document, 'div', {id: 'arc-shield', className: 'arc-eq arc-future', role: 'img', 'aria-label': 'Future slot: shield. Automatic today, not a button'}, equipSVG('shield', 20, false));
   const repair = el(document, 'div', {id: 'arc-repair', className: 'arc-eq arc-future', role: 'img', 'aria-label': 'Future slot: repair. Automatic today, not a button'}, equipSVG('repair', 20, false));
   equip.append(intercept, boost, shield, repair); body.append(equip);
+  const hints = el(document, 'div', {id: 'arc-hints', 'aria-hidden': 'true'},
+    `<span id="arc-hint-steer">Drag to steer</span><span id="arc-hint-intercept">Intercept</span>${storedBoost ? '<span id="arc-hint-boost">Boost · collect crates</span>' : ''}`);
+  body.append(hints);
+  let hintsSeen = false;
+  try { hintsSeen = globalThis.sessionStorage?.getItem('sn-arc-hints') === '1'; } catch {}
   pressable(intercept, () => actions.intercept());
   if (storedBoost) pressable(boost, () => actions.boost());
   const interceptBadge = intercept.querySelector('.arc-badge text'), boostBadge = boost.querySelector('.arc-badge text'), boostTimer = boost.querySelector('.arc-timer');
@@ -403,6 +429,9 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
     view: arcView,
     update(run, state, target = -1) {
       lastState = state;
+      const hinting = !hintsSeen && state === 'playing' && run.time < 12;
+      if (!hintsSeen && state === 'playing' && run.time >= 12) { hintsSeen = true; try { globalThis.sessionStorage?.setItem('sn-arc-hints', '1'); } catch {} }
+      body.classList.toggle('arc-hints', hinting);
       body.classList.toggle('arc-playing', state !== 'intro');
       const v = arcView(run, {state, target, storedBoost});
       put('hull', `${v.hull.value}/${v.hull.max}`, () => {
@@ -419,6 +448,11 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
       });
       if (storedBoost) {
         put('boost', `${v.boost.state}|${v.boost.count}|${v.boost.seconds}`, () => {
+          // A collected charge: one short pulse on the button, nothing else on screen.
+          if (state === 'playing' && shown.boostCount !== undefined && v.boost.count > shown.boostCount) {
+            boost.classList.remove('gained'); void boost.offsetWidth; boost.classList.add('gained');
+          }
+          shown.boostCount = v.boost.count;
           setState(boost, v.boost.state); boostBadge.textContent = String(v.boost.count);
           boost.setAttribute('aria-label', boostLabel(v.boost)); boost.setAttribute('aria-disabled', String(v.boost.state !== 'ready'));
         });
@@ -430,6 +464,59 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
       const kind = visible ? ['ammo', 'health', 'shield'].find(k => supply.classList.contains(k)) || '' : '';
       put('cue', `${cueText}|${kind}`, () => { cue.className = `${cueText ? '' : 'hidden '}${kind}`.trim(); cue.textContent = cueText; });
       if (state === 'paused') refreshMenu();
+    },
+  };
+}
+
+/* ---- Review voyages: end of voyage and restart (both HUDs) ----------------------------------- */
+// Review voyages are practice, so the live leaderboard never loads. The speech view was built around seven
+// board rows and reserved up to 58 % of a portrait screen for them, leaving an empty navy block. Here the
+// 3D view stays full screen (game.js skips the split for review voyages) and the speech shows as a compact card.
+const REVIEW_CSS = `
+#sn-skip{display:none}
+/* No pull-to-refresh, overscroll bounce or pinch zoom from a swipe on the sea; overlays keep their own scrolling. */
+:root:has(body.sn-review),body.sn-review{overscroll-behavior:none}
+body.sn-review #sea{touch-action:none}
+body.sn-review.sn-docking :is(#arc-equip,.arc-eq,#joystick,#cruise-stop,#intercept,#s3-boost,#controls,.helm,.telegraph,.controls-hint,#arc-map),
+body.sn-review.sn-over :is(#arc-equip,.arc-eq,#joystick,#cruise-stop,#intercept,#s3-boost,#controls,.helm,.telegraph,.controls-hint,#arc-map,#arc-bar,#arc-notes,#map-toggle,#s3-badge,#hud,#reading,#supply-cue){
+ opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .35s,visibility 0s .35s}
+body.sn-review.celebrating-score #result{inset:auto 0 0 0!important;width:auto!important;height:auto!important;max-height:48dvh;
+ padding:0 10px calc(10px + env(safe-area-inset-bottom))!important;overflow:auto;background:none!important}
+body.sn-review.celebrating-score #result .result.panel{min-height:0!important;border:1px solid #c4dec840!important;border-radius:14px!important;
+ background:rgba(6,29,42,.88)!important;padding:10px 0 6px!important;box-shadow:0 10px 30px #00000066!important}
+body.sn-review.celebrating-score #result :is(.demo-board,.leaderboard,.board-rows){display:none!important}
+body.sn-review.celebrating-score > :is(.vignette){right:0!important;bottom:0!important}
+body.sn-review.celebrating-score > header{right:max(8px,env(safe-area-inset-right))!important}
+body.sn-review.celebrating-score #victory-review-note{display:block;margin:2px 12px 0;font:12px/1.4 Arial,sans-serif;color:#c2dfe2}
+body.sn-review.celebrating-score #sn-skip{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px 12px 4px;width:calc(100% - 24px);min-height:48px;
+ border-radius:10px;border:1px solid #ffffff38;background:#0b2a38;color:#f7feff;font:700 15px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation}
+@media (orientation:landscape){body.sn-review.celebrating-score #result{inset:auto 12px 12px auto!important;width:min(380px,46vw)!important;max-height:calc(100dvh - 24px);padding:0 0 env(safe-area-inset-bottom)!important}}
+/* Scorecard and defeat: the score stays where it is; Play again stays in reach at the bottom. */
+body.sn-review:not(.celebrating-score) #result .result-actions{position:sticky;bottom:0;z-index:3;margin-top:8px;padding:14px 0 calc(10px + env(safe-area-inset-bottom));
+ background:linear-gradient(180deg,#08212d00,#08212df2 28%)}
+body.sn-review:not(.celebrating-score) #again{width:100%;min-height:52px;font-size:17px}
+body.sn-review #result .result-footer{margin:6px 0 0;font-size:10px;line-height:1.35;opacity:.75}
+`;
+
+/**
+ * End-of-voyage presentation for review voyages (any ?hud=, or any ?s3= voyage). Presentation only:
+ * hides controls once the voyage ends, adds a Skip button to the speech card, keeps Play again in reach.
+ * Returns {update(state)} or null.
+ */
+export function installReviewEnd({document, choice, actions = {}}) {
+  if (!choice) return null;
+  const body = document.body, $ = id => document.getElementById(id);
+  if (!$('sn-review-css')) document.head.append(el(document, 'style', {id: 'sn-review-css'}, REVIEW_CSS));
+  body.classList.add('sn-review');
+  const skip = el(document, 'button', {id: 'sn-skip', type: 'button', 'aria-label': 'Skip the closing speech and show the scorecard'}, 'Skip speech <span aria-hidden="true">›</span>');
+  const panel = document.querySelector('#result .result.panel'), actionsRow = panel?.querySelector('.result-actions');
+  if (panel) panel.insertBefore(skip, actionsRow || null);
+  tappable(skip, () => actions.skip?.());
+  skip.addEventListener('click', e => { if (e.detail === 0) actions.skip?.(); }); // keyboard
+  return {
+    update(state) {
+      body.classList.toggle('sn-docking', state === 'docking');
+      body.classList.toggle('sn-over', state === 'won' || state === 'lost');
     },
   };
 }
