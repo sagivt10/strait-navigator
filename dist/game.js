@@ -1,7 +1,7 @@
 import {helmDrag,releaseCruise,resolveThrottle} from './touch-helm.js';
 import {HULL_WIDTH_SCALE,HULL_LENGTH_SCALE} from './logic.js?v=21';
-import {LeaderboardClient} from './leaderboard-client.js?v=21';
-import {ReplayRecorder} from './replay.js?v=21';
+import {Season3LeaderboardClient} from './season3-leaderboard-client.js';
+import {ReplayRecorder} from './season3-replay.js';
 import {renderLiveScoreReport} from './live-score-view.js?v=21';
 import {SCORING_RULES} from './scoring.js?v=21';
 import {animateLeaderboardEntry} from './score-entry.js';
@@ -11,7 +11,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {createOcean} from './ocean.js';
 import {createAtmosphere} from './atmosphere.js';
 import {installCoastline} from './coastline.js';
-import {lookFor} from './presentation.js';
+import {lookFor,isLocal} from './presentation.js';
 import {installHeroScene} from './hero-scene.js';
 import {installSeaMotion} from './sea-motion.js';
 import {installSceneAssets} from './scene-assets.js';
@@ -29,17 +29,19 @@ import {Soundscape} from './audio.js?v=8';
 import {OpeningSpeech} from './opening-speech.js';
 import {OPENING_QUOTE,ARCHIVE_QUOTES,QuoteDirector} from './quotes.js?v=19';
 import {COURSE_LENGTH,MAX_HEALTH,SHIELD_DURATION,SHIELD_CHARGES,CHANNEL_HALF_WIDTH,DOCK,DRONES,MISSILE_ZONES,channelAt,createRun as createSeason2Run,droneAt,stepRun as stepSeason2Run,INTERCEPT_RANGE,selectInterceptTarget,fireIntercept} from './logic.js?v=21';
-// Season 3 prototype: localhost and ?s3= only. Otherwise these are the Season 2 rules, unchanged.
+// Season 3 release candidate (M7): every voyage sails the Season 3 rules (mines, stored boost, no boost at the start),
+// ranked on board v22-1 when the server offers it. A review voyage (local or the Wi-Fi review server, with ?s3= or ?hud=)
+// keeps the prototype tools: variant panel, HUD switch, defeat shortcut, debug handle. Review voyages are always practice.
 import * as Season3 from './season3-logic.js';
-import {season3Variant,installSeason3Prototype} from './season3-prototype.js';
-const season3=season3Variant(globalThis.location);let s3proto=null;
-// Thumb Arc HUD prototype: localhost and ?hud= only. Presentation only: it reads the run and calls the same actions.
+import {season3Variant,installSeason3Prototype,SEASON3_RELEASE} from './season3-prototype.js';
+const season3Review=season3Variant(globalThis.location),season3=season3Review||SEASON3_RELEASE;let s3proto=null;
+// HUD: Thumb Arc on touch, Classic with a mouse. Presentation only: it reads the run and calls the same actions.
 import {hudChoice,installArcHud,installHudSelector,installReviewEnd} from './hud-arc.js';import {createDefeatCinematic,captainPose} from './defeat-cinematic.js';import {playSubmergedLine,applyUnderwaterAmbience,BUBBLE_FILE} from './defeat-audio.js';
-const hudProto=hudChoice(globalThis.location);let arcHud=null,reviewEnd=null,defeatFx=null,defeatDemo=null;
+const hudReview=hudChoice(globalThis.location),hudProto=hudReview||hudChoice(globalThis.location,{release:true}),review=!!(season3Review||hudReview);let arcHud=null,reviewEnd=null,defeatFx=null,defeatDemo=null;
 const createRun=options=>season3?Season3.createRun({...options,season3:season3.config}):createSeason2Run(options);
 const stepRun=season3?Season3.stepRun:stepSeason2Run;
 const $=id=>document.getElementById(id);
-const leaderboardClient=new LeaderboardClient();
+const leaderboardClient=new Season3LeaderboardClient();
 let rankedChallenge=null,replayRecorder=null,rankedNoticeShown=false,starting=false,pauseAfterStart=false,voyageGeneration=0,rankedResult=null;
 leaderboardClient.retryPending().then(results=>{const failed=results.filter(result=>result.status==='rejected');const notice=$('recovery-status');if(notice&&failed.length)notice.textContent=failed.map(result=>`A previous voyage was not saved: ${result.reason.message}`).join(' ');});
 function rankMode(text){const el=$('rank-mode');if(el)el.textContent=text;}
@@ -49,7 +51,7 @@ function requestReset(withFilm=false){
  $('start').disabled=true;$('again').disabled=true;$('restart').disabled=true;rankMode('Connecting…');
  const generation=++voyageGeneration;
  // A static-only host remains playable, but is explicitly a practice game.
- const begin=season3||hudProto?null:leaderboardClient.begin(); // Prototype variants and HUD prototypes never ask for a ranked ticket.
+ const begin=review?null:leaderboardClient.begin(); // Review voyages (prototype variants and HUD switches) never ask for a ranked ticket.
  const complete=challenge=>{
   if(generation!==voyageGeneration)return;
   if(film&&film.when!=='off'&&(withFilm||film.when==='always'))rollFilm(challenge,generation);else launch(challenge);
@@ -107,7 +109,7 @@ function finishRanking(){
   saveRankedResult(generation);
  }else{
   renderRankedResult(generation);
-  if(!season3&&!hudProto)leaderboardClient.board().then(board=>{if(generation===voyageGeneration&&rankedResult?.state==='practice'){rankedResult.board=board;renderRankedResult(generation);}},()=>{});
+  if(!review)leaderboardClient.board().then(board=>{if(generation===voyageGeneration&&rankedResult?.state==='practice'){rankedResult.board=board;renderRankedResult(generation);}},()=>{});
  }
 }
 
@@ -199,7 +201,7 @@ function retryFirstWarning(){if(!pendingWar)return;if(state!=='playing'||run.sta
 
 function toast(text){trumpReactUntil=time+3;$('toast').textContent=text;$('toast').classList.add('show');toastUntil=time+3;}
 function tryIntercept(){if(state!=='playing')return false;const id=selectInterceptTarget(run);if(!fireIntercept(run)){toast(run.interceptsLeft?'No eligible drone in intercept range.':'No intercepts left. Collect a supply crate to reload.');return false;}replayRecorder?.intercept();interceptSplashed=false;beep(1050,.16,.07);toast(`Drone ${id+1} intercepted. ${run.interceptsLeft} remaining.`);updateHUD();return true;}
-function tryBoost(){if(!season3?.config.storedBoost||state!=='playing')return false;const reason=Season3.boostBlockReason(run);if(!Season3.activateBoost(run)){toast(reason==='empty'?'No boost stored. Collect a boost crate.':reason==='active'?'Boost already running.':reason==='reverse'?'Sail forward to boost.':'Boost unavailable.');return false;}beep(820,.18,.08);toast(`Boost on for 8 seconds. ${run.boostCharges} stored.`);updateHUD();return true;}
+function tryBoost(){if(!season3?.config.storedBoost||state!=='playing')return false;const reason=Season3.boostBlockReason(run);if(!Season3.activateBoost(run)){toast(reason==='empty'?'No boost stored. Collect a boost crate.':reason==='active'?'Boost already running.':reason==='reverse'?'Sail forward to boost.':'Boost unavailable.');return false;}replayRecorder?.boost();beep(820,.18,.08);toast(`Boost on for 8 seconds. ${run.boostCharges} stored.`);updateHUD();return true;}
 const supplyType=kind=>kind==='boost'?(season3?.config.storedBoost?'Boost +1':'Speed ×2'):kind==='health'?'Life +1':kind==='shield'?'Iron Dome ×2':'Intercept +1';
 function updateSupportHUD(){
   const destination=run.supportDrop||run.supportPending,boost=Math.max(0,run.boostUntil-run.time);
@@ -246,7 +248,7 @@ function updateSupportFeedback(){
 }
 function format(s){return`${String(Math.floor(s/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')}`;}
 function clearControls(){keys.clear();held.clear();joy={throttle:0,steer:0};joyPointer=null;setCruise(0);$('stick').style.transform='translate(0px,0px)';for(const b of document.querySelectorAll('[data-control]'))b.classList.remove('held');}
-function reset(challenge=null){if(!visualsReady)return;rankedChallenge=challenge;replayRecorder=challenge?new ReplayRecorder():null;rankedNoticeShown=false;rankedResult=null;rankMode(challenge?'Ranked voyage':season3?`Practice · S3 ${season3.variant}`:hudProto?`Practice · ${hudProto.hud} HUD`:'Practice only');s3proto?.reset();cancelOpeningSpeech();scoreEntry?.cancel();scoreEntry=null;scoreRevealed=false;setCelebrationView(false);finaleAudioToken++;finaleAudioPlaying=false;soundscape.reset();soundscape.setMuted(!soundOn);unlockSound();stopMusic();hazardEffects.reset();blast?.reset();ordnance?.reset();supportVisuals.reset();shieldVisuals.reset();ocean.reset();captainAnimator.reset();mooringLines.visible=false;run=createRun(challenge?{supportSeed:challenge.seed}:{});run.playerName=saveCaptainName($('captain-name-field').value);$('captain-name-field').value=run.playerName;state='playing';openingSpeech.reset(soundOn,run.time);finishShown=false;celebrationAt=-100;celebrationFinishAt=-100;shownHit=0;lastMissileId=0;shownDodges=0;shownMissileDodges=0;endQuotePlayed=false;pendingSetbackAt=Infinity;pendingWar=null;lateNoticeShown=false;interceptSplashed=false;shownSupportDispatched=0;shownSupportDelivered=0;shownSupportCollected=0;shownShieldIntercepted=0;lastDropId=null;healedUntil=-100;quoteDirector.reset();defeatLine=null;if(defeatFx){defeatFx.reset();quoteDirector.counts.winning=2;if(defeatDemo)defeatDemo.done=false;}clearControls();$('captain-bubble').classList.add('hidden');beep(180,.1,.02);$('result').classList.add('hidden');$('pause').classList.add('hidden');$('overlay').classList.add('hidden');ship.position.set(run.x,0,run.z);ship.rotation.set(0,0,0);{const shot=chaseShot();if(chase)$('camera-toggle').textContent=chase.label;camera.position.set(run.x,shot.up,run.z+shot.back);cameraTarget.set(run.x,shot.aim,run.z-shot.ahead);}toast(challenge?'Ranked voyage. Your nickname and completed result will appear publicly.':season3?`Season 3 prototype ${season3.variant} · ${season3.label}. Practice only, nothing is submitted.`:hudProto?'HUD prototype. Practice only, nothing is submitted.':'Practice only: ranking service unavailable. This voyage will not be submitted.');updateHUD();updateOpeningSpeech();}
+function reset(challenge=null){if(!visualsReady)return;rankedChallenge=challenge;replayRecorder=challenge?new ReplayRecorder():null;rankedNoticeShown=false;rankedResult=null;rankMode(challenge?'Ranked voyage':season3Review?`Practice · S3 ${season3.variant}`:hudReview?`Practice · ${hudProto.hud} HUD`:'Practice only');s3proto?.reset();cancelOpeningSpeech();scoreEntry?.cancel();scoreEntry=null;scoreRevealed=false;setCelebrationView(false);finaleAudioToken++;finaleAudioPlaying=false;soundscape.reset();soundscape.setMuted(!soundOn);unlockSound();stopMusic();hazardEffects.reset();blast?.reset();ordnance?.reset();supportVisuals.reset();shieldVisuals.reset();ocean.reset();captainAnimator.reset();mooringLines.visible=false;run=createRun(challenge?{supportSeed:challenge.seed}:{});run.playerName=saveCaptainName($('captain-name-field').value);$('captain-name-field').value=run.playerName;state='playing';openingSpeech.reset(soundOn,run.time);finishShown=false;celebrationAt=-100;celebrationFinishAt=-100;shownHit=0;lastMissileId=0;shownDodges=0;shownMissileDodges=0;endQuotePlayed=false;pendingSetbackAt=Infinity;pendingWar=null;lateNoticeShown=false;interceptSplashed=false;shownSupportDispatched=0;shownSupportDelivered=0;shownSupportCollected=0;shownShieldIntercepted=0;lastDropId=null;healedUntil=-100;quoteDirector.reset();defeatLine=null;if(defeatFx){defeatFx.reset();quoteDirector.counts.winning=2;if(defeatDemo)defeatDemo.done=false;}clearControls();$('captain-bubble').classList.add('hidden');beep(180,.1,.02);$('result').classList.add('hidden');$('pause').classList.add('hidden');$('overlay').classList.add('hidden');ship.position.set(run.x,0,run.z);ship.rotation.set(0,0,0);{const shot=chaseShot();if(chase)$('camera-toggle').textContent=chase.label;camera.position.set(run.x,shot.up,run.z+shot.back);cameraTarget.set(run.x,shot.aim,run.z-shot.ahead);}toast(challenge?'Ranked voyage. Your nickname and completed result will appear publicly.':season3Review?`Season 3 prototype ${season3.variant} · ${season3.label}. Practice only, nothing is submitted.`:hudReview?'HUD prototype. Practice only, nothing is submitted.':'Practice only: ranking service unavailable. This voyage will not be submitted.');updateHUD();updateOpeningSpeech();}
 function input(){return{throttle:resolveThrottle(cruiseThrottle,joy.throttle,keys.has('ArrowUp')||keys.has('w')||held.has('forward'),keys.has('ArrowDown')||keys.has('s')||held.has('back')),steer:Math.max(-1,Math.min(1,joy.steer+(keys.has('ArrowRight')||keys.has('d')||held.has('right')?1:0)-(keys.has('ArrowLeft')||keys.has('a')||held.has('left')?1:0)))}}
 function setCelebrationView(active){
  celebrationResults=active;document.body.classList.toggle('celebrating-score',active);$('again').disabled=active;resize();
@@ -347,15 +349,15 @@ const sceneAssets=installSceneAssets(THREE,{comparison:coastline,hero:heroScene,
 const chase=installChaseCamera(sceneAssets);if(chase)farCamera=chase.far;
 const blast=installImpactFeedback(THREE,{assets:sceneAssets,sea:seaMotion,waves:seaGLSL(),scene,ship,camera,effects:hazardEffects,soundscape,quality:comparisonQuality,after:$('start')});
 s3proto=installSeason3Prototype(THREE,{scene,document,choice:season3,onBoost:()=>tryBoost(),waterHeight:(x,z)=>visualMode==='B'?ocean.sampleHeight(x,z,time):0});
-if(season3||hudProto)installHudSelector(document,hudProto);
+if(review)installHudSelector(document,hudProto);
 arcHud=installArcHud({document,choice:hudProto,storedBoost:!!season3?.config.storedBoost,actions:{intercept:tryIntercept,boost:tryBoost,pause:autoPause}});
 reviewEnd=installReviewEnd({document,choice:hudProto,actions:{skip:skipFinale}});
-// Review voyages only: the defeat cinematic, a presentation layer after the result is final (dist/defeat-cinematic.js).
+// The defeat cinematic, a presentation layer after the result is final (dist/defeat-cinematic.js).
 if(hudProto){defeatFx=createDefeatCinematic(THREE,{scene,ship,document,waterAt:(x,z)=>seaMotion?.enabled?seaMotion.waterAt(x,z):visualMode==='B'?ocean.sampleHeight(x,z,time):0,spray:{emit:d=>{if(seaMotion?.enabled)seaMotion.spray.emit(d);}},mask:{get uFloat(){return heroScene?.uniforms?.uFloat;},get uShip(){return heroScene?.uniforms?.uShip||ocean.uniforms?.uShip;}},play:playDefeatLine,stop:()=>soundscape.stopVoices(),reveal:()=>revealResults(),reducedMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')});
  // Review shortcut (?defeat=1, or =mine): loses this practice voyage three seconds in, through the game's own damage rules. Never on a ranked voyage.
- const demo=new URLSearchParams(location.search).get('defeat');if(demo)defeatDemo={kind:demo==='mine'?'mine':'drone',done:false};}
-// Local review aid for the HUD prototype only (localhost and ?hud=): lets test scripts look at the live run, state and input.
-if(hudProto)Object.defineProperty(globalThis,'__snDebug',{value:Object.freeze({get run(){return run;},get state(){return state;},get defeat(){return defeatFx?.state||null;},get audio(){const c=soundscape.ctx;return {ctx:c?.state||'none',voices:soundscape.voices.size,line:defeatLine?+(c.currentTime-defeatLine.startedAt).toFixed(3):null,bubbleLoaded:archiveBuffers.has('bubble'),sea:soundscape.sea?+soundscape.sea.gain.value.toFixed(4):null};},input:()=>input()})});
+ const demo=review&&new URLSearchParams(location.search).get('defeat');if(demo)defeatDemo={kind:demo==='mine'?'mine':'drone',done:false};}
+// Local review aid only (review voyages, or ?debug=1 on a local host): lets test scripts look at the live run, state and input.
+if(review||isLocal(globalThis.location)&&new URLSearchParams(location.search).get('debug')==='1')Object.defineProperty(globalThis,'__snDebug',{value:Object.freeze({get run(){return run;},get state(){return state;},get defeat(){return defeatFx?.state||null;},get audio(){const c=soundscape.ctx;return {ctx:c?.state||'none',voices:soundscape.voices.size,line:defeatLine?+(c.currentTime-defeatLine.startedAt).toFixed(3):null,bubbleLoaded:archiveBuffers.has('bubble'),sea:soundscape.sea?+soundscape.sea.gain.value.toFixed(4):null};},input:()=>input()})});
 const ordnance=installOrdnance(THREE,{assets:sceneAssets,sea:seaMotion,waves:seaGLSL(),scene,ship,support:supportVisuals,effects:hazardEffects,blast,quality:comparisonQuality});
 const film=installIntroFilm(THREE,{assets:sceneAssets,camera,ocean,channelAt,courseLength:COURSE_LENGTH,harbour:[harbor.position.x,harbor.position.z],ship:()=>[run.x,run.z],
  home(){const shot=chaseShot();return{position:[run.x,shot.up,run.z+shot.back],target:[run.x,shot.aim,run.z-shot.ahead],fov:innerWidth<600?64:56};},

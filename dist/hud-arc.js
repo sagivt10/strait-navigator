@@ -23,7 +23,11 @@ export const coarsePointer = () => !!globalThis.matchMedia?.('(pointer: coarse)'
  * A Season 3 review voyage (?s3=) without ?hud= gets Thumb Arc on a touch device and Classic with a mouse;
  * ?hud=classic keeps the comparison available everywhere.
  */
-export function hudChoice(place = globalThis.location, {coarse = coarsePointer()} = {}) {
+export function hudChoice(place = globalThis.location, {coarse = coarsePointer(), release = false} = {}) {
+  return reviewHud(place, coarse) || (release ? {hud: coarse ? 'arc' : 'classic', slots: false, implicit: true, release: true} : null);
+}
+/** Season 3 release (M7): with release set, a voyage without a review choice gets Thumb Arc on touch and Classic with a mouse. */
+function reviewHud(place, coarse) {
   if (!isLocal(place)) return null;
   const query = new URLSearchParams(place.search || ''), asked = (query.get('hud') || '').toLowerCase();
   const hud = asked === 'arc' || asked === 'classic' ? asked : query.has('s3') ? (coarse ? 'arc' : 'classic') : '';

@@ -1,9 +1,9 @@
-import {LeaderboardClient} from './leaderboard-client.js?v=21';
+import {Season3LeaderboardClient} from './season3-leaderboard-client.js';
 import {leaderboardMarkup} from './live-score-view.js?v=21';
 import {loadCaptainName, sanitizeCaptainName} from './captain-name.js';
 import {loadLastVoyage} from './voyage-history.js?v=21';
 
-const client = new LeaderboardClient();
+const client = new Season3LeaderboardClient();
 const panels = [...document.querySelectorAll('[data-lobby-board]')];
 const nameInput = document.getElementById('captain-name-field');
 let board = null, pending = null, last = loadLastVoyage();

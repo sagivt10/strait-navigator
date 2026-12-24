@@ -529,6 +529,70 @@ async function defeatTests(p) {
   check('Back in the foreground: nothing replays', d.plays === 1 && d.subtitle === '' && (await A()).voices === 0, `plays ${d.plays}`);
 }
 
+// Release candidate (M7): the standard entry with no review parameters, ranked on the RC server's test leaderboard.
+// ?debug=1 (local hosts only) exposes the read-only debug handle; nothing in the run is changed here, so the
+// voyage the server re-sails is exactly the one played.
+const RC = process.env.SN_RC_URL || 'http://localhost:4197/';
+async function rcTests(p) {
+  const dir = join(OUT, 'rc'); await mkdir(dir, {recursive: true});
+  const ui = () => p.eval(`({panel:!!document.getElementById('s3-panel'),selector:!!document.querySelector('[aria-label="HUD prototype"]'),
+    badge:(document.getElementById('s3-badge')||{}).textContent||'',badgeHidden:!!document.getElementById('s3-badge')?.hidden,arc:document.body.classList.contains('hud-arc'),
+    rank:(document.getElementById('rank-mode')||{}).textContent||'',env:!!document.getElementById('rc-env'),toast:(document.getElementById('toast')||{}).textContent||'',
+    debug:typeof globalThis.__snDebug,skipProto:!!document.getElementById('sn-defeat-skip')})`);
+  async function open(query, {w = 390, h = 844, touch = true} = {}) {
+    await p.view(w, h, {dpr: 2});
+    if (!touch) await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.goto(`${RC}${query}`);
+    return p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000);
+  }
+  async function start(touch = true) {
+    await p.eval(`document.getElementById('start').scrollIntoView({block:'center'})`); await sleep(250);
+    const c = await p.center('start');
+    if (touch) { await p.touch('touchStart', [{...c, id: 30}]); await sleep(50); await p.touch('touchEnd', []); }
+    else for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1});
+    return p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000);
+  }
+  // 1. Plain entry: release UI only, no debug handle.
+  await open('');
+  let u = await ui();
+  check('RC entry: no prototype panel, no HUD switch, no debug handle, local-test label shown', !u.panel && !u.selector && u.debug === 'undefined' && u.env, JSON.stringify(u));
+  // 2. Phone portrait, touch: Thumb Arc, ranked, zero boost, then a natural loss through the game's own rules.
+  await open('?debug=1'); await sleep(600); await p.shot(join(dir, 'rc-390x844-lobby.png'));
+  check('RC phone: lobby without prototype panels', !(await ui()).panel && !(await ui()).selector);
+  await start(); await sleep(1500); u = await ui(); let r = await p.dbg(`({season3:run.season3,charges:run.boostCharges,state:d.state})`);
+  check('RC phone: Thumb Arc on touch, ranked voyage, Season 3 rules with no stored boost', u.arc && u.rank === 'Ranked voyage' && r.charges === 0 && r.season3.mines && r.season3.storedBoost && r.season3.startBoostCharges === 0 && !/S3|practice|prototype/i.test(u.badge), JSON.stringify({u, r}));
+  await p.shot(join(dir, 'rc-390x844-playing.png'));
+  await p.key('keyDown', 'ArrowUp');
+  const lostOk = await p.waitFor(`globalThis.__snDebug.state==='lost'||globalThis.__snDebug.state==='won'`, 300000, 100); await p.key('keyUp', 'ArrowUp');
+  const end = await p.dbg(`({state:run.state,lastHit:run.lastHit,time:run.time,minesHit:run.minesHit})`);
+  check('RC phone: a ranked voyage ends through the rules alone (forward, no steering)', lostOk && end.state === 'lost', JSON.stringify(end));
+  await p.waitFor(`globalThis.__snDebug.defeat?.running`, 3000, 20); await sleep(2400); await p.shot(join(dir, 'rc-390x844-defeat-quote.png'));
+  const a = await p.dbg('d.audio'); check('RC phone: the defeat line plays with its underwater ending on a ranked voyage', a.voices >= 1 && a.bubbleLoaded, JSON.stringify(a));
+  await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 8000, 20);
+  const saved = await p.waitFor(`/Replay verified|leaderboard/i.test(document.getElementById('score-report')?.innerText||'')&&/#\\s?\\d|Rank/i.test(document.getElementById('score-report')?.innerText||'')`, 20000, 100);
+  await sleep(1200); await p.shot(join(dir, 'rc-390x844-scorecard.png'));
+  const local = await p.eval(`(async()=>{const {scoreRun}=await import('./scoring.js?v=21');return scoreRun(globalThis.__snDebug.run).total})()`);
+  const board = await p.eval(`fetch('/api/leaderboard',{cache:'no-store'}).then(r=>r.json())`);
+  const report = await p.eval(`(document.getElementById('score-report')?.innerText||'').replace(/\\s+/g,' ').slice(0,400)`);
+  check('RC phone: the server re-sailed the replay and saved it on the Season 3 test board with the same score', saved && board.version === 'v22-1' && board.entries.some(e => e.score === local), `local ${local}; board ${JSON.stringify(board.entries.map(e => [e.score, e.status]))}; ${report}`);
+  check('RC phone: defeat scorecard says Try again, the cause, and Season 3 rules', /Try again/.test(await p.eval(`document.getElementById('again').textContent`)) && /Season 3 rules/.test(await p.eval(`document.getElementById('score-report')?.innerText||''`)), report);
+  // 3. Restart: a new ranked voyage straight away.
+  await p.tap('again', 31); const again = await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 20); await sleep(1500); u = await ui();
+  check('RC phone: Try again starts a new ranked voyage at once', again && u.rank === 'Ranked voyage' && (await p.dbg('run.boostCharges')) === 0, u.rank);
+  // 4. The review shortcut and the variant switch do nothing without a review voyage.
+  await open('?debug=1&defeat=1&charge=1'); await start(); await sleep(4200); r = await p.dbg(`({state:d.state,health:run.health,charges:run.boostCharges})`); u = await ui();
+  check('RC: &defeat=1 and &charge=1 are ignored outside review voyages', r.state === 'playing' && r.health === 2 && r.charges === 0 && u.rank === 'Ranked voyage', JSON.stringify(r));
+  // 5. Desktop with a mouse: Classic HUD, ranked, no panels; landscape phone: Arc.
+  await open('?debug=1', {w: 1280, h: 800, touch: false}); await start(false); await sleep(1500); u = await ui(); await p.shot(join(dir, 'rc-1280x800-playing.png'));
+  check('RC desktop: Classic HUD with a mouse, ranked, no prototype badge', !u.arc && u.rank === 'Ranked voyage' && !u.panel && !/S3|practice/i.test(u.badge), JSON.stringify(u));
+  await p.s('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+  await open('?debug=1', {w: 844, h: 390}); await start(); await sleep(1500); u = await ui(); await p.shot(join(dir, 'rc-844x390-playing.png'));
+  check('RC phone landscape: Thumb Arc, ranked', u.arc && u.rank === 'Ranked voyage', JSON.stringify(u));
+  // 6. A review voyage still works on localhost, and stays practice.
+  await open('?look=public&s3=D&hud=arc'); await start(); await sleep(1200); u = await ui();
+  check('RC: a review voyage (?s3=D&hud=arc) keeps its panel and stays practice', u.panel && /Practice/.test(u.rank), JSON.stringify(u));
+}
+
 async function probe(p) {
   // Does a plain click handler see a tap made while another finger is held elsewhere?
   await p.view(390, 844); await p.start(ARC);
@@ -547,6 +611,7 @@ await mkdir(OUT, {recursive: true});
 try {
   if (MODE === 'probe') await probe(p);
   if (MODE === 'defeat') await defeatTests(p);
+  if (MODE === 'rc') await rcTests(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
   if (MODE === 'all' || MODE === 'touch') await touchTests(p);
   if (MODE === 'all' || MODE === 'layout') await layoutSweep(p);

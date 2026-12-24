@@ -47,22 +47,26 @@ const place = (hostname, search) => ({hostname, search});
   assert(!/stepRun|createRun|fireIntercept|activateBoost/.test(hud), 'hud-arc.js never steps the simulation or fires equipment itself');
   assert(game.includes("const createRun=options=>season3?Season3.createRun({...options,season3:season3.config}):createSeason2Run(options);"), 'createRun does not depend on the HUD');
   assert(game.includes('const stepRun=season3?Season3.stepRun:stepSeason2Run;'), 'stepRun does not depend on the HUD');
-  assert.equal((game.match(/hudProto/g) || []).length, 15, 'the HUD choice is read in exactly the reviewed places (M6 adds the speech layout and the review end layer; the M6 defeat addendum adds Try again, the review defeat card and the defeat cinematic)');
+  assert.equal((game.match(/hudProto/g) || []).length, 9, 'the HUD choice is read in exactly the reviewed places (M7: review-only gates moved to `review`; the HUD itself, Try again, the end layer, the defeat cinematic and the victory view stay on hudProto)');
   pass(`presentation only: ${checked} live run states unchanged by the HUD view (frozen copies too); rules independent of the HUD`);
 }
 
-// 3. HUD prototypes are practice only, like the Season 3 variants.
+// 3. Review voyages (?hud= or ?s3= on a local host) are practice only; the M7 release HUD is ranked.
 {
   const game = await readFile('dist/game.js', 'utf8');
-  assert(game.includes('const begin=season3||hudProto?null:leaderboardClient.begin();'), 'HUD prototypes never ask for a ranked ticket');
-  assert(game.includes('if(!season3&&!hudProto)leaderboardClient.board()'), 'HUD prototypes do not fetch the board');
-  assert(game.includes("if(hudProto)Object.defineProperty(globalThis,'__snDebug'"), 'the read-only debug view exists only with a HUD prototype');
+  assert(game.includes('const hudReview=hudChoice(globalThis.location),hudProto=hudReview||hudChoice(globalThis.location,{release:true}),review=!!(season3Review||hudReview);'), 'review = an explicit local switch; the release HUD is not a review');
+  assert(game.includes('const begin=review?null:leaderboardClient.begin();'), 'review voyages never ask for a ranked ticket');
+  assert(game.includes('if(!review)leaderboardClient.board()'), 'review voyages do not fetch the board');
+  assert(game.includes("if(review||isLocal(globalThis.location)&&new URLSearchParams(location.search).get('debug')==='1')Object.defineProperty(globalThis,'__snDebug'"), 'the read-only debug view exists only in a review voyage or with ?debug=1 on a local host');
+  assert(game.includes("const demo=review&&new URLSearchParams(location.search).get('defeat');"), 'the defeat shortcut exists only in review voyages');
+  assert(game.includes('if(review)installHudSelector(document,hudProto);'), 'the HUD switch exists only in review voyages');
+  assert(!/captureMaster|capture=master|get\('capture'\)/.test(game), 'no marketing capture override in the release game');
   // M6: review-only gating. Season 2 wording and the public speech layout are untouched.
   assert(game.includes("kind==='boost'?(season3?.config.storedBoost?'Boost +1':'Speed ×2')"), 'Season 2 keeps "Speed ×2"; Season 3 says "Boost +1"');
   assert(game.includes("$('supply-label').textContent=season3?.config.storedBoost?'Boost active':'Speed ×2';"), 'Season 2 active-boost wording kept');
   assert(game.includes('const view=celebrationResults&&!hudProto?victoryViewport('), 'only review voyages skip the split speech view');
   assert(game.includes('reviewEnd=installReviewEnd({document,choice:hudProto,actions:{skip:skipFinale}});'), 'Skip exists only through the review layer');
-  pass('HUD prototypes: practice only, no ranked ticket, no board fetch; debug view only behind ?hud= on localhost');
+  pass('review voyages: practice only, no ranked ticket, no board fetch, HUD switch and defeat shortcut; debug view only for reviews or ?debug=1 locally; no capture override');
 }
 
 // 4. What the HUD shows.

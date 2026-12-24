@@ -18,6 +18,9 @@ export const SEASON3_VARIANTS = {
   D: {label: 'Mines + stored boost', mines: true, storedBoost: true},
 };
 
+/** Season 3 release candidate (M7): the ranked rules, variant D with no stored boost at the start. No panel, no variant label. */
+export const SEASON3_RELEASE = Object.freeze({variant: 'D', label: SEASON3_VARIANTS.D.label, charge: 0, release: true, config: Object.freeze({mines: true, storedBoost: true, startBoostCharges: 0})});
+
 /** The experiment asked for in the address, or null: on any non-local host, always null. */
 export function season3Variant(place = globalThis.location) {
   if (!isLocal(place)) return null;
@@ -55,7 +58,8 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
   if (!choice || !document?.body) return null;
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
 
-  // ---- Experiment switch (lobby only) ----
+  // ---- Experiment switch (lobby only; review voyages, never the release) ----
+  if (!choice.release) {
   const panel = document.createElement('div'); panel.id = 's3-panel'; panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', 'Season 3 prototype variant');
   const title = document.createElement('b'); title.textContent = 'S3 PROTOTYPE'; panel.append(title);
   const go = (variant, charge) => { const q = new URLSearchParams(globalThis.location.search); q.set('s3', variant); if (charge) q.set('charge', '1'); else q.delete('charge'); globalThis.location.search = q.toString(); };
@@ -68,6 +72,7 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
   label.append(box, ' Start with 1 boost charge'); panel.append(label);
   const note = document.createElement('small'); note.textContent = 'Practice only · nothing is submitted'; panel.append(note);
   document.body.append(panel);
+  }
 
   const badge = document.createElement('div'); badge.id = 's3-badge'; document.body.append(badge);
 
@@ -125,7 +130,7 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
     },
     update(run, state, time) { updateMines(run, time); document.body.classList.toggle('s3-playing', state !== 'intro'); },
     updateHUD(run, state) {
-      const narrow = globalThis.matchMedia?.('(max-width:600px)').matches, parts = [narrow ? `S3 ${choice.variant}` : `S3 ${choice.variant} · ${choice.label} · practice`];
+      const narrow = globalThis.matchMedia?.('(max-width:600px)').matches, parts = choice.release ? [] : [narrow ? `S3 ${choice.variant}` : `S3 ${choice.variant} · ${choice.label} · practice`];
       let warn = false;
       if (run.mines && run.state === 'playing') {
         const left = run.mines.filter(m => !m.detonated).length, ahead = run.z - MINE_FIELD_SPAN.near;
@@ -135,8 +140,8 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
         else if (run.mineFieldCleared === false) parts.push(`Minefield passed · ${run.minesHit} hit`);
         if (left === 0 && run.minesTriggered) parts.push('all mines spent');
       }
-      if (run.season3?.storedBoost) parts.push(`Boost ×${run.boostCharges}`);
-      badge.textContent = parts.join(' · '); if (warn !== hudWarn) { hudWarn = warn; badge.classList.toggle('warn', warn); }
+      if (run.season3?.storedBoost && !choice.release) parts.push(`Boost ×${run.boostCharges}`);   // the release shows charges on the Boost button only
+      badge.textContent = parts.join(' · '); badge.hidden = !parts.length; if (warn !== hudWarn) { hudWarn = warn; badge.classList.toggle('warn', warn); }
       if (button) {
         const reason = boostBlockReason(run), active = run.boostUntil > run.time, playing = state === 'playing';
         button.disabled = !playing || reason === 'empty' || reason === 'off';

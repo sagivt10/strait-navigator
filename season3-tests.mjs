@@ -162,6 +162,10 @@ const mineRun = (x, z, h, s) => { const r = at({mines: true}, x, z, h, s); r.min
   assert.equal(season3Variant(place('127.0.0.1', '?s3=B&charge=1')).charge, 0, 'no charge without stored boost');
   assert.deepEqual(season3Variant(place('localhost', '?s3=A')).config, {mines: false, storedBoost: false, startBoostCharges: 0});
   const game = await readFile('dist/game.js', 'utf8');
-  assert(game.includes('const begin=season3||hudProto?null:leaderboardClient.begin();'), 'prototype voyages never ask for a ranked ticket');
-  pass('variant switch: off on every non-local host and without ?s3=; A-D parsed; prototype never requests a ranked ticket');
+  assert(game.includes('const season3Review=season3Variant(globalThis.location),season3=season3Review||SEASON3_RELEASE;'), 'without the switch the game runs the release rules');
+  assert(game.includes('const begin=review?null:leaderboardClient.begin();'), 'prototype voyages never ask for a ranked ticket');
+  const {SEASON3_RELEASE} = await import('./dist/season3-prototype.js');
+  assert.deepEqual(SEASON3_RELEASE.config, {mines: true, storedBoost: true, startBoostCharges: 0}, 'the release is variant D with no starting boost');
+  assert.equal(SEASON3_RELEASE.variant, 'D'); assert(Object.isFrozen(SEASON3_RELEASE) && Object.isFrozen(SEASON3_RELEASE.config));
+  pass('variant switch: off on every non-local host and without ?s3=; A-D parsed; prototype never requests a ranked ticket; release = D, zero boost');
 }
