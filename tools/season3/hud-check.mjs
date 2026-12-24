@@ -358,7 +358,7 @@ const SNAP = `(()=>{const r=globalThis.__snDebug.run;return JSON.stringify({x:r.
 const END_HIDDEN = [...CONTROLS, 'arc-bar', 'arc-notes', 'arc-map', 'map-toggle', 'hud', 'toast', 'reading'];
 async function defeatTests(p) {
   const dir = join(OUT, 'defeat'); await mkdir(dir, {recursive: true});
-  const D = () => p.dbg('d.defeat');
+  const D = () => p.dbg('d.defeat'), A = () => p.dbg('d.audio');
   const at = (t, timeout = 20000) => p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}||globalThis.__snDebug.defeat?.revealed`, timeout, 10);
   const shownEnd = async () => { const v = await p.eval(VISIBLE); return END_HIDDEN.filter(id => v[id]); };
   const card = () => p.eval(`({kicker:document.getElementById('result-kicker').textContent,title:document.getElementById('result-title').textContent,copy:document.getElementById('result-copy').textContent,
@@ -391,9 +391,13 @@ async function defeatTests(p) {
   await at(1.8); await p.shot(join(dir, 'arc-390x844-2-sinking.png'));
   await at(2.4); let d = await D();
   check('Defeat: the quote starts once, at 2 s, with the exact subtitle', d.plays === 1 && d.quote === 'playing' && d.subtitle === LINE, `plays ${d.plays}, ${d.quote}, "${d.subtitle}", events ${JSON.stringify(d.events)}`);
+  let a = await A(); check('Underwater ending: the line and the last bubble are both scheduled as voices', a.ctx === 'running' && a.voices === 2 && a.bubbleLoaded && a.line >= 0, JSON.stringify(a));
+  await at(3.9); const seaBefore = (await A()).sea; await at(4.4); a = await A();
+  check('Underwater ending: the sea goes under with the voice (4.08 s) and stays down', seaBefore > .04 && a.sea < .25 * seaBefore && a.voices === 2, `sea ${seaBefore} -> ${a.sea} at line +${a.line}`);
   await at(4.38); await p.shot(join(dir, 'arc-390x844-3-punchline.png'));
   await at(4.95); await p.shot(join(dir, 'arc-390x844-4-empty-water.png'));
   d = await D(); check('Defeat: the ship is under and only rings and bubbles remain by 5 s', d.rings >= 1 && d.subtitle === '', `rings ${d.rings}, subtitle "${d.subtitle}"`);
+  await at(5.05); a = await A(); check('Underwater ending: the sea is back after the bubble (4.95 s)', a.sea > .5 * seaBefore, `sea ${a.sea} vs ${seaBefore} at line +${a.line}`);
   await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 5000, 10); d = await D();
   const quoteAt = d.events.find(e => e[0] === 'quote')?.[1], shownAt = d.events.find(e => e[0] === 'played')?.[1];
   check('Defeat: quote at 2.0 s, scorecard at 5.1 s, and the clock kept to real time', quoteAt >= 1.98 && quoteAt <= 2.1 && shownAt >= 5.09 && shownAt <= 5.25 && Math.abs(d.wallSeconds - d.t) < .35, `quote ${quoteAt}, scorecard ${shownAt}, wall ${d.wallSeconds} vs ${d.t}`);
@@ -406,6 +410,7 @@ async function defeatTests(p) {
   const total = await p.eval(`__sc.scoreRun(globalThis.__snDebug.run).total`), shownTotal = await p.eval(`(document.querySelector('#score-report')?.innerText||'').replace(/,/g,'')`);
   check('Defeat: the scorecard total is the scoring module\'s own total', new RegExp(`(^|\\D)${total}\\s*PTS`).test(shownTotal), `scoreRun ${total}`);
   await sleep(2500); d = await D(); check('Defeat: no second quote and no subtitle after the scorecard', d.plays === 1 && d.subtitle === '', `plays ${d.plays}`);
+  a = await A(); check('Underwater ending: nothing left playing at the scorecard', a.voices === 0, JSON.stringify(a));
   await p.tap('again', 31); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 20); await sleep(400);
   let v = await p.eval(VISIBLE); d = await D(); c = await card();
   check('Defeat: Try again restores the controls and clears the cinematic', v['arc-intercept'] && v.joystick && v['arc-bar'] && d.phase === 'none' && !d.shipHidden && d.rings === 0 && !/sn-defeat/.test(c.body), JSON.stringify({v, d: {phase: d.phase, rings: d.rings, ship: d.shipHidden}}));
@@ -460,17 +465,19 @@ async function defeatTests(p) {
   // 7. Muted: the subtitle still shows, nothing plays, the results still come.
   await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`, {before: () => p.eval(`document.getElementById('audio').click()`)});
   await lost(); await at(2.5); d = await D();
-  check('Muted: subtitle shown, no audio', d.subtitle === LINE && d.quote === 'silent' && d.plays === 0, `${d.quote}, "${d.subtitle}"`);
+  check('Muted: subtitle shown, no audio', d.subtitle === LINE && d.quote === 'silent' && d.plays === 0 && (await A()).voices === 0, `${d.quote}, "${d.subtitle}"`);
   await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 6000, 20); d = await D();
   check('Muted: results on time', d.events.some(e => e[0] === 'played' && e[1] < 5.3), JSON.stringify(d.events));
 
   // 8. Skip in every phase with the Skip button; restart straight after.
   for (const [phase, t] of [['engine', .7], ['water', 1.6], ['quote', 2.8], ['silence', 4.7]]) {
     await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`); await lost(); await at(t);
-    const before = await D(); await p.tap('sn-defeat-skip', 60); await sleep(120); d = await D(); c = await card();
+    const before = await D(), aBefore = await A(); await p.tap('sn-defeat-skip', 60); await sleep(120); d = await D(); c = await card();
+    const aSkip = await A();
     const stopped = before.quote === 'playing' ? d.quote === 'stopped' : true;
     check(`Skip in the ${phase} phase (${t} s): scorecard at once, quote stopped`, d.revealed && d.skipped === 'tap' && c.shown && d.subtitle === '' && stopped, `${before.phase} -> ${d.quote}, skipped ${d.skipped}`);
     await sleep(phase === 'engine' || phase === 'water' ? 1800 : 300); d = await D();
+    check(`Skip in the ${phase} phase: the line and any pending bubble stopped, none later`, aSkip.voices === 0 && (await A()).voices === 0, `voices ${aBefore.voices} -> ${aSkip.voices}`);
     check(`Skip in the ${phase} phase: no quote afterwards`, d.plays === (before.plays || 0), `plays ${before.plays} -> ${d.plays}`);
     await p.tap('again', 33); const back = await p.waitFor(`globalThis.__snDebug.state==='playing'`, 3000, 10); d = await D();
     check(`Skip in the ${phase} phase: Try again at once`, back && d.phase === 'none', d.phase);
@@ -484,9 +491,10 @@ async function defeatTests(p) {
     if (when === null) await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 9000, 20); else { await at(when); await fresh(195, 320, 70 + i); }
     await sleep(150); d = await D(); loops.push(`${d.skipped || 'full'}@${d.t}:plays${d.plays}`);
     await p.tap('again', 34); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 5000, 10); await sleep(200);
+    const ai = await A(); if (ai.voices || ai.line !== null) loops.push(`LEFTOVER voices ${ai.voices} line ${ai.line}`);
   }
   d = await D(); v = await p.eval(VISIBLE);
-  check('Five defeats and restarts in a row: one quote at most each, nothing left over', loops.every(l => /plays[01]$/.test(l)) && d.phase === 'none' && d.rings === 0 && !d.shipHidden && v['arc-intercept'] && v.joystick, loops.join(' '));
+  check('Five defeats and restarts in a row: one quote at most each, nothing left over (no voice or line carried into the next voyage)', loops.every(l => /plays[01]$/.test(l)) && d.phase === 'none' && d.rings === 0 && !d.shipHidden && v['arc-intercept'] && v.joystick, loops.join(' '));
   // A win after those defeats (the shortcut stays off for a voyage started from the page without it).
   await begin(`look=public&s3=D&hud=arc&intro=off`);
   await p.dbg('(run.health=1,run.invulnerable=0,run.exposure=2,true)'); await lost(); await at(.6); await fresh(195, 320, 80); await sleep(150);
@@ -516,9 +524,9 @@ async function defeatTests(p) {
   // 12. Backgrounded mid-quote: straight to the results, the quote stopped, nothing resumes on return.
   await begin(`look=public&s3=D&hud=arc&intro=off&defeat=1`); await lost(); await at(2.6);
   await p.eval(`dispatchEvent(new Event('blur'))`); await sleep(150); d = await D(); c = await card();
-  check('Backgrounded during the quote: results shown, quote stopped', d.revealed && d.skipped === 'paused' && d.quote === 'stopped' && c.shown, `${d.skipped}, ${d.quote}`);
+  check('Backgrounded during the quote: results shown, quote and pending bubble stopped', d.revealed && d.skipped === 'paused' && d.quote === 'stopped' && c.shown && (await A()).voices === 0, `${d.skipped}, ${d.quote}`);
   await p.eval(`dispatchEvent(new Event('focus'))`); await sleep(2500); d = await D();
-  check('Back in the foreground: nothing replays', d.plays === 1 && d.subtitle === '', `plays ${d.plays}`);
+  check('Back in the foreground: nothing replays', d.plays === 1 && d.subtitle === '' && (await A()).voices === 0, `plays ${d.plays}`);
 }
 
 async function probe(p) {
