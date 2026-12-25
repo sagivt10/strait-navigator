@@ -41,12 +41,13 @@ async function launch() {
   await s('Page.enable'); await s('Runtime.enable');
   const once = name => new Promise(r => { const f = msg => { if (msg.method === name && msg.sessionId === sessionId) { listeners.splice(listeners.indexOf(f), 1); r(msg.params); } }; listeners.push(f); });
   const close = async () => { try { ws.close(); } catch {} chrome.kill('SIGTERM'); await sleep(300); await rm(profile, {recursive: true, force: true}); };
-  return {s, once, close};
+  return {s, once, close, on: f => listeners.push(f)};
 }
 
 function page(cdp) {
   const {s, once} = cdp;
   const api = {
+    on: cdp.on,
     s, insetsSupported: null,
     async view(width, height, {dpr = 1, insets = null} = {}) {
       await s('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: dpr, mobile: width < 1000,
@@ -593,6 +594,62 @@ async function rcTests(p) {
   check('RC: a review voyage (?s3=D&hud=arc) keeps its panel and stays practice', u.panel && /Practice/.test(u.rank), JSON.stringify(u));
 }
 
+// Soak (M7 audit): consecutive ranked release voyages in one page. After each voyage: forced GC, then heap, DOM nodes
+// and listeners; console errors and uncaught exceptions are collected throughout. Natural losses only (forward, no steering).
+async function soakTests(p, rounds = Number(process.env.SN_ROUNDS || 6)) {
+  const errors = [], rows = [];
+  await p.s('Log.enable'); await p.s('Performance.enable');
+  p.on(msg => {
+    if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text);
+    if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(msg.params.type)) errors.push(msg.params.args.map(a => a.value ?? a.description).join(' '));
+    if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') errors.push(`${msg.params.entry.source}: ${msg.params.entry.text} ${msg.params.entry.url || ''}`);
+  });
+  const metrics = async () => { await p.s('HeapProfiler.collectGarbage'); await sleep(300); const m = Object.fromEntries((await p.s('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); const doc = await p.eval(`(()=>{const all=document.getElementsByTagName('*').length,rows=[...document.querySelectorAll('.leader-row')].reduce((n,r)=>n+1+r.getElementsByTagName('*').length,0);return {all,rows}})()`); return {heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: doc.all - doc.rows, boardRowNodes: doc.rows, textAndDetached: m.Nodes - doc.all, listeners: m.JSEventListeners}; };
+  await p.view(390, 844, {dpr: 2}); await p.goto(`${RC}?debug=1`);
+  await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000);
+  await sleep(500); const c = await p.center('start'); await p.touch('touchStart', [{...c, id: 40}]); await sleep(50); await p.touch('touchEnd', []);
+  for (let i = 0; i < rounds; i++) {
+    await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000, 50);
+    if (i === 0) rows.push({round: 0, ...(await metrics())});
+    await p.key('keyDown', 'ArrowUp');
+    await p.waitFor(`globalThis.__snDebug.state==='lost'||globalThis.__snDebug.state==='won'`, 300000, 100); await p.key('keyUp', 'ArrowUp');
+    const end = await p.dbg(`({state:run.state,lastHit:run.lastHit,time:+run.time.toFixed(1)})`);
+    await p.waitFor(`globalThis.__snDebug.defeat?.revealed||!document.getElementById('result').classList.contains('hidden')`, 30000, 50);
+    await p.waitFor(`/Replay verified|saved/i.test(document.getElementById('score-report')?.innerText||'')`, 15000, 100);
+    const audio = await p.dbg('d.audio');
+    rows.push({round: i + 1, ...end, voices: audio.voices, ...(await metrics())});
+    console.log(`soak round ${i + 1}: ${JSON.stringify(rows[rows.length - 1])}`);
+    await p.tap('again', 41);
+  }
+  await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000, 50); await sleep(1000);
+  const board = await p.eval(`fetch('/api/leaderboard',{cache:'no-store'}).then(r=>r.json())`);
+  console.table(rows);
+  const first = rows[1], last = rows[rows.length - 1];
+  check(`soak: ${rounds} consecutive ranked voyages, each verified and saved`, board.total >= rounds, `board ${board.total} entries`);
+  check('soak: no console errors or uncaught exceptions', errors.length === 0, errors.slice(0, 5).join(' | '));
+  check('soak: no voices left over at any scorecard', rows.slice(1).every(r => r.voices === 0), rows.map(r => r.voices).join(','));
+  check('soak: heap after GC does not grow round over round (≤ 4 MB from round 1 to the last)', last.heapMB - first.heapMB <= 4, `${first.heapMB} → ${last.heapMB} MB`);
+  check('soak: DOM nodes (outside leaderboard rows, which grow by one row per saved voyage), text-or-detached nodes and listeners stable', last.nodes - first.nodes <= 40 && last.textAndDetached - first.textAndDetached <= 200 && last.listeners - first.listeners <= 20, `nodes ${first.nodes} → ${last.nodes}, board-row nodes ${first.boardRowNodes} → ${last.boardRowNodes}, text and detached nodes ${first.textAndDetached} → ${last.textAndDetached}, listeners ${first.listeners} → ${last.listeners}`);
+  await writeFile(join(OUT, 'soak.json'), JSON.stringify({rows, errors}, null, 2));
+}
+
+// Where do DOM nodes accumulate between voyages? Counts elements per nearest ancestor with an id, after each voyage.
+async function domDiff(p, rounds = 3) {
+  const snap = () => p.eval(`(()=>{const m={},sig=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.classList.length?'.'+[...e.classList].join('.'):'');for(const e of document.querySelectorAll('*')){const path=[];let a=e;while(a&&path.length<4){path.unshift(sig(a));if(a.id)break;a=a.parentElement;}const k=path.join(' > ');m[k]=(m[k]||0)+1;}m.__total=document.getElementsByTagName('*').length;return m})()`);
+  await p.view(390, 844, {dpr: 2}); await p.goto(`${RC}?debug=1`);
+  await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000);
+  await sleep(500); const c = await p.center('start'); await p.touch('touchStart', [{...c, id: 40}]); await sleep(50); await p.touch('touchEnd', []);
+  const snaps = [];
+  for (let i = 0; i < rounds; i++) {
+    await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000, 50);
+    await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state!=='playing'`, 300000, 100); await p.key('keyUp', 'ArrowUp');
+    await p.waitFor(`globalThis.__snDebug.defeat?.revealed`, 30000, 50); await sleep(4000);
+    snaps.push(await snap()); await p.tap('again', 41);
+  }
+  const keys = new Set(snaps.flatMap(Object.keys));
+  for (const k of keys) { const v = snaps.map(s => s[k] || 0); if (v[v.length - 1] !== v[0]) console.log(`grows: ${k} ${v.join(' → ')}`); }
+}
+
 async function probe(p) {
   // Does a plain click handler see a tap made while another finger is held elsewhere?
   await p.view(390, 844); await p.start(ARC);
@@ -612,6 +669,8 @@ try {
   if (MODE === 'probe') await probe(p);
   if (MODE === 'defeat') await defeatTests(p);
   if (MODE === 'rc') await rcTests(p);
+  if (MODE === 'soak') await soakTests(p);
+  if (MODE === 'domdiff') await domDiff(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
   if (MODE === 'all' || MODE === 'touch') await touchTests(p);
   if (MODE === 'all' || MODE === 'layout') await layoutSweep(p);

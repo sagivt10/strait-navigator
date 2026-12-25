@@ -10,6 +10,8 @@ Only versions that can be found in this repository are listed. Dates are commit 
 | M3 Competitive Era (v20) | `47e0239`, merged to `main` as `aff608f`; lobby added in `42e7757` | 2026-11-05 to 2026-11-06 | Proposed only |
 | M4 Season 2 (v21) | `084854e81197e6822491a871769a5d459448f0ec` | 2026-11-27 | `sn-m04-season2-baseline` |
 | M5 Cinematic Evolution | The release commit on top of M4 (see `git log`) | 2026-12-22 | `sn-m05-cinematic`, once released |
+| M6 Season 3 prototype and mobile polish | Local branch `season3-prototype` (not released) | 2026-12-22 to 2026-12-24 | None |
+| M7 Season 3 release candidate | Local branch `season3-m7` (not released) | 2026-12-24 to 2026-12-25 | None; proposed `sn-m07-season3` on release |
 
 ## M0: The Beginning
 
@@ -42,3 +44,17 @@ No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this 
 - Gameplay, scoring, replay and backend files are byte-identical to M4. 126 recorded voyages give identical results through the M4 and M5 replay code.
 - Models: patrol vessel, drones, launchers, harbour houses, cranes, dhows and the captain were generated with Tripo AI and reduced for the web; each has a desktop and a phone version. About 11.8 MB is downloaded on a computer and 5.7 MB on a phone.
 - Runs offline in practice mode from a static server.
+
+## M6: Season 3 prototype and mobile polish (local only)
+
+- Season 3 rules behind a local review switch: one floating mine field, and a stored, tap-to-use boost (boost crates store up to 2 charges; one tap gives 8 s). Season 2 hull (2 points) and Season 2 scoring; a mine hit is an ordinary hit.
+- Thumb Arc mobile HUD: steering on the right, Intercept and Boost on the left, two-handed simultaneous touch, one notification stack.
+- Cinematic defeat sequence (the ship sinks, the captain faces the camera with a raised fist, a final archive line), and a mobile victory sequence with the scorecard after the speech.
+- Practice only. Never on the public site.
+
+## M7: Season 3 release candidate (local only, not released)
+
+- The plain entry runs Season 3 (variant D: mines and stored boost, no starting boost) with the Thumb Arc HUD on touch screens and the Classic HUD with a mouse. Ranked on the new Season 3 board.
+- Defeat sound: the final line ends underwater on its trailing word, followed by a single last bubble (an approved mix of two CC0 recordings), then the scorecard. Mute, Skip, restart and backgrounding stop it cleanly.
+- Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and held behind the server switch `SN_SEASON3` (off in production). No database migration.
+- Prototype panels and review tools stay behind the local review switch. A local test server with an in-memory leaderboard (`tools/season3/rc-server.mjs`) is for private testing only.

@@ -25,3 +25,39 @@
 ## Scope and limits
 
 No new hosting project, login, deployment, DNS change, database mutation, credential creation or external infrastructure change was performed. No existing old-game row was changed. Verification is replay feasibility, not proof of human play: bots, assisted inputs and nickname impersonation remain possible. No best-per-player policy or retry penalty was introduced.
+
+# Validation report — M7 Season 3 release candidate, 2026-12-25
+
+Local only. Nothing was deployed, pushed or written to a production service. "Headless" means headless Chrome on the Mac over the DevTools protocol with touch emulation; "in-app browser" means the desktop app's browser on the Mac's GPU. Neither is a phone.
+
+## Automated
+
+- `npm test`: **57/57 suites**. New: `season3-backend-tests.mjs` (version switch, 168 recorded Season 3 voyages replayed by the server with identical scores, including 57 mine hits and 137 boosts; impossible boosts and malformed replays refused; deterministic mines; off, preview and active modes; cross-season refusal; pre-cutover Season 2 tickets; queued Season 2 outbox items), `release-integration-tests.mjs` (the shipped game.js: ranked Season 3 entry, empty boost refused and not recorded, natural loss with the defeat sequence before the scorecard, v22 replay re-sails to the same score, Try again, a boost the voyage never earned refused by the replay check), `rc-server-tests.mjs` (test server and in-memory store), `defeat-audio-tests.mjs` (timing, envelopes, voice lifecycle, missing bubble, asset hash). The shared Season 2 integration suites run game.js in its Season 2 configuration.
+- `npm run verify`: PASS, 29 approved assets byte-identical, 129 modules parse. `npm run test:replay`: PASS (22 voyages, 20–240 fps). Season 2 rules, replay and migrations pinned by hash; 126 voyages: Season 3 with both features off equals Season 2 and verifies on the Season 2 replay.
+- `node --test server/api.test.js`: 10/10.
+
+## Browser checks (headless, against the release-candidate server)
+
+- `hud-check.mjs rc` 12/12: plain entry with no panels, HUD switch or debug handle; Thumb Arc on touch and Classic with a mouse; ranked Season 3 voyage ends through the rules alone; defeat line with its underwater ending; the server re-sailed the replay and saved it with the same score; Try again; `&defeat=1` and `&charge=1` ignored outside review voyages; landscape; review voyages still practice.
+- `hud-check.mjs all` 30/30 (multi-touch, layout at eight sizes, safe areas, rotation). `hud-check.mjs defeat` 51/51 (drone, mine and missile defeats; muted; Skip in each phase with immediate restart; five defeats in a row with no voices left; a win after a defeat; landscape; desktop; backgrounding; audio: two voices at the line, sea under at 4.4 s, sea back at 5.05 s, no voices at the scorecard).
+- `hud-check.mjs soak` 5/5: six consecutive ranked voyages in one page, each verified and saved; no console errors or exceptions (after adding an empty favicon link; the page used to request a missing `favicon.ico`); no voices left at any scorecard; heap after forced GC 12.3 → 12.2 MB; page nodes constant (406) apart from one leaderboard row per saved voyage; listeners constant (131).
+
+## Performance (in-app browser, Mac GPU, 472×717 viewport at DPR 2, same scripted voyage, 25 s of sailing)
+
+| Build | Runs | Median | p95 | p99 | Worst (excluding start hitch) |
+|---|---|---|---|---|---|
+| M6 (`season3-prototype`), Arc review voyage | 3 | 16.7 ms | 17.3–17.4 ms | 17.6 ms | 17.7–33.3 ms |
+| M7, Arc review voyage | 3 | 16.7 ms | 17.3 ms | 17.6 ms | 17.7 ms |
+| M7 release entry (Classic, mouse) | 2 | 16.7 ms | 16.8 ms | 17.3 ms | 17.5–33.3 ms |
+
+- Desktop p95 target ≤ 20 ms: met. No difference between M6 and M7.
+- In about half the runs of both builds, one 0.3–0.9 s stall happens in the first half-second of the voyage. It predates M7 and is listed as a known issue.
+- Page load to the load event: 340–414 ms (M6) and 347–387 ms (M7) from a local server; not representative of a network.
+- Download size: `dist/` grows by 180,228 bytes (+0.8 %), of which the bubble is 167,942 bytes.
+- The M6 document's 18.1–18.2 ms p95 was measured at 390×844 and 844×390; this comparison uses one viewport for both builds on the same day.
+
+## Not done here
+
+- No physical phone has run this build. See the real-device checklist in `docs/SEASON-3-PLAYTEST.md`.
+- No frame-time measurement on a phone.
+- The hosted Netlify function and a real PostgreSQL transaction for Season 3 were not exercised (no deployment authorised). The database rules were applied through an in-memory store that mirrors `sn_submit`.

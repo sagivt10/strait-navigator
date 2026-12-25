@@ -49,6 +49,7 @@ function fakeSound({state = 'running', muted = false, paused = false, voices = 0
   const line = {name: 'line', duration: 2.448}, bubble = {name: 'bubble', duration: .874};
   for (const opts of [{state: 'suspended'}, {muted: true}, {paused: true}, {voices: 7}]) assert.equal(playSubmergedLine(fakeSound(opts).sound, line, bubble), null, JSON.stringify(opts));
   assert.equal(playSubmergedLine(fakeSound().sound, null, bubble), null);
+  { const {sound, log} = fakeSound(); assert(playSubmergedLine(sound, line, null), 'a bubble that failed to load leaves the underwater line intact'); assert.equal(sound.voices.size, 1); assert(!log.some(e => e[1] === 'bubble')); }
   const {sound, log} = fakeSound(), got = playSubmergedLine(sound, line, bubble);
   assert.deepEqual(got, {startedAt: 10}); assert.equal(sound.voices.size, 2);
   assert.deepEqual(log.filter(l => l[0] === 'start'), [['start', 'line', 10], ['start', 'bubble', 10 + SUBMERGE.bubble]]);

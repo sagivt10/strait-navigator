@@ -1,12 +1,14 @@
 # Season 3 prototype: status and next-milestone requirements
 
-Status as of 2026-12-23 (M6 mobile polish). Branch `season3-prototype`, based on the M5 candidate `bf87418`, with the released M5 (`88ba14b`, tag `sn-m05-cinematic`) merged in. Local only: not pushed, not deployed. M6 recovery point: local branch `season3-m6-base` (`9dfb77a`).
+Status as of 2026-12-25 (M7 release candidate, see the last section). Branch `season3-m7`, from `season3-prototype` (`c7a9284`). Local only: not pushed, not deployed, Season 3 board inactive in production.
+
+Until M7: branch `season3-prototype`, based on the M5 candidate `bf87418`, with the released M5 (`88ba14b`, tag `sn-m05-cinematic`) merged in. Local only: not pushed, not deployed. M6 recovery point: local branch `season3-m6-base` (`9dfb77a`).
 
 ## Scope (agreed after the Phase B0 review)
 - Floating mines: one authored field, Season 2 hull and damage.
 - Stored, tap-to-use boost: a boost crate stores a charge (maximum 2), and one tap spends it for 8 s.
 - Season 2 hull (2 points) and Season 2 scoring. A mine hit is an ordinary hit: −1 hull point, −700 points.
-- Not built: percentage hull, deck equipment, new scoring, production leaderboard or backend changes, migrations.
+- Not built: percentage hull, deck equipment, new scoring, migrations. (M7 adds the Season 3 board and replay version behind a server switch that is off in production.)
 
 ## Where things are
 | File | What it is |
@@ -22,8 +24,13 @@ Status as of 2026-12-23 (M6 mobile polish). Branch `season3-prototype`, based on
 | `tools/season3/hud-check.mjs` | Multi-touch, layout, screenshot and end-state harness (headless Chrome over the DevTools protocol, throwaway profile). |
 | `tools/season3/lan-review.mjs` | Wi-Fi review server for a phone on the same network: private addresses only, `dist/` only, `/api` refused. |
 | `lan-review-tests.mjs` | Checks the Wi-Fi review server on loopback. Picked up by `npm test`. |
+| `dist/defeat-audio.js`, `dist/last-bubble.wav` | M7: the underwater ending of the defeat line and the approved last bubble. |
+| `dist/season3-replay.js` | M7: Season 3 replay `v22-replay-1` (Season 2 events plus `['b']`) and board `v22-1`. Shared by the browser and the server. |
+| `dist/season3-leaderboard-client.js` | M7: asks for Season 3 tickets; practice when the server has Season 3 off. |
+| `tools/season3/rc-server.mjs`, `memory-store.mjs` | M7: release-candidate server for a phone on the same Wi-Fi, with the real API and an in-memory test board. Never deployed. |
+| `season3-backend-tests.mjs`, `release-integration-tests.mjs`, `rc-server-tests.mjs`, `defeat-audio-tests.mjs` | M7 checks. Picked up by `npm test`. |
 
-Season 2 is frozen. `dist/logic.js`, `scoring.js`, `replay.js`, the server, the Netlify function and both migrations are byte-identical to `bf87418`, and the tests pin them by hash. With both features off, the Season 3 module reproduces Season 2 voyage by voyage across 126 voyages, and those recordings verify on the Season 2 replay.
+Season 2 is frozen. `dist/logic.js`, `scoring.js`, `replay.js`, the Netlify function and both migrations are byte-identical to `bf87418`, and the tests pin them by hash; `server/api.js` changed in M7 for version routing only and is pinned by its new hash. With both features off, the Season 3 module reproduces Season 2 voyage by voyage across 126 voyages, and those recordings verify on the Season 2 replay.
 
 ## Variants (localhost only)
 `?look=public&s3=A|B|C|D`, plus `&charge=1` to start with one stored boost (C and D only; review option, off by default, so normal runs start with zero charges). The lobby panel sets the same parameters. Since M6, a Season 3 voyage without `?hud=` uses Thumb Arc on a touch device and Classic with a mouse; `&hud=classic` keeps the comparison.
@@ -106,9 +113,22 @@ The sinking is a visual transform applied after the normal ship pose each frame;
 - If the browser's audio is not running at 2.0 s (muted, blocked, missing clip or suspended), the clip is not played at all rather than late; the subtitle and timeline carry on and the scorecard arrives on time.
 - The public game is unchanged; bringing this sequence to it is a separate release decision.
 
-## Requirements for the next milestone: version routing (not implemented)
-1. **New versions.** Season 3 gets `BOARD_VERSION` `v22-1` and `REPLAY_VERSION` `v22-replay-1`. Season 2 `v21-1` stays the active board until the official Season 3 release, then moves to the archive selector next to `v20`. No historical score is changed or removed.
-2. **Server routes by version.** `server/api.js` validates a ticket and replay with the rules of the ticket's own version: frozen `logic.js` / `replay.js` for `v21`, Season 3 rules for `v22`. A `v21` ticket opened before the cutover should remain submittable until its 30-minute TTL expires, instead of returning 409. The client's handling of a 409 on a queued `v21` run must be checked before the cutover.
-3. **Season 3 replay protocol.** Season 3 adds a boost event `['b']` beside `['i']`. Mines need no event, because they are deterministic from the run. The replay must reject an impossible boost, as it already rejects an impossible interception.
-4. **No schema change while health stays 0–2.** The existing `sn_entries` constraints accept Season 3 runs. `verified_run` can carry `minesHit` and `boostsUsed` as extra JSON keys.
-5. **Release gate.** Season 2 voyages recorded before the cutover verify unchanged after it (the 126-voyage equivalence check plus the Season 2 replay suite). A `v22` voyage never appears on the `v21` board, and the reverse.
+## M7: Season 3 release candidate (local, 2026-12-24 to 2026-12-25)
+
+**The plain entry is Season 3.** With no query parameters the game runs variant D (mines and stored boost) with no starting boost, the Thumb Arc HUD on touch screens and the Classic HUD with a mouse, the defeat sequence and the M6 victory view, and it asks for a ranked Season 3 ticket. The lobby help names the mines and the stored boost. The Boost button is the only boost counter (the prototype badge text is hidden in the release). Prototype panels, the HUD switch, `&charge=`, the defeat shortcut and the debug handle stay behind review voyages (`?s3=` or `?hud=` on a local host), which remain practice. `?debug=1` on a local host exposes only the read-only debug handle. No marketing capture override exists in the shipped game.js (a test enforces this).
+
+**Defeat sound (M6 closure).** The line "Our country is winning again" now matches the approved reference: it plays normally, then on its trailing "and" (2.082 s into the clip) the dry voice fades out in 0.12 s while a 490 Hz low-passed copy fades in; one last bubble plays at 2.142 s at the game's own output level; the sea comes back at 2.952 s. In cinematic time: under water 4.08 s, bubble 4.14–5.02 s, sea back 4.95 s, scorecard 5.1 s as before. The bubble (`dist/last-bubble.wav`, 48 kHz stereo, 0.874 s, 168 KB) is the approved mix, byte-identical to the reference, made from two CC0 recordings (Freesound 700576 and 717838; the saved source pages show CC0 1.0). No synthetic sound, no new voice, no global filter: the filter exists only on that one voice and both voices are registered with the existing voice list, so mute, Skip, restart, backgrounding and the next voyage stop them like any other clip. `audio.js` is unchanged; the sea's dip is a gain envelope applied only during the moment. Compared with the reference over 2.0–3.1 s: mean envelope difference 1.6 dB, bubble peak −16.9 dB against −16.6 dB; the sea returns about 60 ms more slowly (minor). Before/after recordings with sound are archived with the project media (not committed). If the bubble fails to load, the line still ends under water, without the bubble.
+
+**Backend.** Season 3 board `v22-1`, replay `v22-replay-1`, held behind the server switch `SN_SEASON3` (`off` in production, `preview`, `active`). Submissions are replayed by the rules of the ticket's own version; a Season 2 ticket opened before the cutover remains valid for its 30 minutes. Impossible boosts and invalid replays are refused; scores come only from the server replay; no entry can cross seasons. No migration: the `sn_entries` limits already fit Season 3. Details: `server/BACKEND.md`; rollback: `docs/ROLLBACK.md`.
+
+**Local test environment.** `node tools/season3/rc-server.mjs` serves `dist/` with the real API in `active` mode and an in-memory board, on the Mac's private Wi-Fi address and loopback only, with a "LOCAL TEST" label in the lobby. Scores vanish when it stops.
+
+**Playtest.** Questionnaire, real-device checklist and an unexecuted private-preview plan: `docs/SEASON-3-PLAYTEST.md`.
+
+**Checks.** See `docs/VALIDATION.md` (M7 section).
+
+**Known limitations.**
+- No physical phone has run the M7 build yet. The owner's Android tests (2026-12-23) covered M6 and the defeat pose, not the underwater ending or the release entry.
+- A startup hitch of 0.3–0.9 s in the first half-second of a voyage appears in about half the runs on both the M6 and M7 builds (in-app browser, Mac GPU). It predates M7.
+- A Season 3 voyage started while the server's switch is `off` is practice (by design), so the client and the switch must go live together.
+- The Season 3 board and its client are tested against an in-memory store and the existing database rules; the hosted function and a real PostgreSQL transaction were not run (no deployment authorised).
