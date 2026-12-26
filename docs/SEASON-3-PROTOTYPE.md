@@ -1,6 +1,6 @@
 # Season 3 prototype: status and next-milestone requirements
 
-Status as of 2026-12-25 (M7 release candidate, see the last section). Branch `season3-m7`, from `season3-prototype` (`c7a9284`). Local only: not pushed, not deployed, Season 3 board inactive in production.
+Status as of 2026-12-26 (M7 release candidate, see the last section). Branch `season3-m7`, from `season3-prototype` (`c7a9284`). Local only: not pushed, not deployed, Season 3 board inactive in production.
 
 Until M7: branch `season3-prototype`, based on the M5 candidate `bf87418`, with the released M5 (`88ba14b`, tag `sn-m05-cinematic`) merged in. Local only: not pushed, not deployed. M6 recovery point: local branch `season3-m6-base` (`9dfb77a`).
 
@@ -128,7 +128,7 @@ The sinking is a visual transform applied after the normal ship pose each frame;
 **Checks.** See `docs/VALIDATION.md` (M7 section).
 
 **Known limitations.**
-- No physical phone has run the M7 build yet. The owner's Android tests (2026-12-23) covered M6 and the defeat pose, not the underwater ending or the release entry.
+- One owner phone test of the M7 build (Android, 2026-12-26, over the Wi-Fi release-candidate server): reported passed, as a whole rather than item by item against the checklist in `docs/SEASON-3-PLAYTEST.md`. No other phones, no iPhone, and no frame-time measurement on a phone; the detailed checks are emulation and the Mac's browsers.
 - A startup hitch of 0.3–0.9 s in the first half-second of a voyage appears in about half the runs on both the M6 and M7 builds (in-app browser, Mac GPU). It predates M7.
 - A Season 3 voyage started while the server's switch is `off` is practice (by design), so the client and the switch must go live together.
 - The Season 3 board and its client are tested against an in-memory store and the existing database rules; the hosted function and a real PostgreSQL transaction were not run (no deployment authorised).

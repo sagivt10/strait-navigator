@@ -58,6 +58,6 @@ Local only. Nothing was deployed, pushed or written to a production service. "He
 
 ## Not done here
 
-- No physical phone has run this build. See the real-device checklist in `docs/SEASON-3-PLAYTEST.md`.
+- One owner phone test only (Android, 2026-12-26, over the Wi-Fi release-candidate server): reported passed, as a whole rather than item by item against the real-device checklist in `docs/SEASON-3-PLAYTEST.md`. No other phones and no iPhone.
 - No frame-time measurement on a phone.
 - The hosted Netlify function and a real PostgreSQL transaction for Season 3 were not exercised (no deployment authorised). The database rules were applied through an in-memory store that mirrors `sn_submit`.

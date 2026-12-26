@@ -58,3 +58,4 @@ No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this 
 - Defeat sound: the final line ends underwater on its trailing word, followed by a single last bubble (an approved mix of two CC0 recordings), then the scorecard. Mute, Skip, restart and backgrounding stop it cleanly.
 - Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and held behind the server switch `SN_SEASON3` (off in production). No database migration.
 - Prototype panels and review tools stay behind the local review switch. A local test server with an in-memory leaderboard (`tools/season3/rc-server.mjs`) is for private testing only.
+- Checked by the automated suites, browser checks on the Mac and one owner test on an Android phone (2026-12-26).
