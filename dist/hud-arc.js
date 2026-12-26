@@ -1,7 +1,8 @@
 /**
- * Season 3 prototype: the Thumb Arc mobile HUD (owner-approved Option B).
+ * Season 3: the Thumb Arc HUD (owner-approved Option B), the default on phones and desktops alike.
  *
- * Localhost only, behind ?hud=arc. ?hud=classic keeps the existing HUD as the control.
+ * Locally, ?hud=classic keeps the existing HUD as the control. On a desktop the same layout is a little
+ * larger, and the equipment buttons carry their keyboard shortcuts (W, Space).
  * The choice is independent of the ?s3= gameplay variant, and both HUDs run the same rules:
  * this module only reads the run and calls the game's own actions (intercept, boost, pause).
  * It never writes to the run, so it cannot change gameplay or replays.
@@ -20,17 +21,17 @@ export const coarsePointer = () => !!globalThis.matchMedia?.('(pointer: coarse)'
 
 /**
  * The HUD asked for in the address, or null. Always null on a non-local host.
- * A Season 3 review voyage (?s3=) without ?hud= gets Thumb Arc on a touch device and Classic with a mouse;
- * ?hud=classic keeps the comparison available everywhere.
+ * A Season 3 review voyage (?s3=) without ?hud= gets Thumb Arc on every device;
+ * ?hud=classic keeps the comparison available locally.
  */
-export function hudChoice(place = globalThis.location, {coarse = coarsePointer(), release = false} = {}) {
-  return reviewHud(place, coarse) || (release ? {hud: coarse ? 'arc' : 'classic', slots: false, implicit: true, release: true} : null);
+export function hudChoice(place = globalThis.location, {release = false} = {}) {
+  return reviewHud(place) || (release ? {hud: 'arc', slots: false, implicit: true, release: true} : null);
 }
-/** Season 3 release (M7): with release set, a voyage without a review choice gets Thumb Arc on touch and Classic with a mouse. */
-function reviewHud(place, coarse) {
+/** Season 3 release: with release set, a voyage without a review choice gets Thumb Arc, on touch and with a mouse alike. */
+function reviewHud(place) {
   if (!isLocal(place)) return null;
   const query = new URLSearchParams(place.search || ''), asked = (query.get('hud') || '').toLowerCase();
-  const hud = asked === 'arc' || asked === 'classic' ? asked : query.has('s3') ? (coarse ? 'arc' : 'classic') : '';
+  const hud = asked === 'arc' || asked === 'classic' ? asked : query.has('s3') ? 'arc' : '';
   if (!hud) return null;
   return {hud, slots: hud === 'arc' && query.get('slots') === '1', implicit: hud !== asked};
 }
@@ -105,14 +106,16 @@ function equipSVG(kind, r, badge) {
     + '</svg>';
 }
 
+// Lengths scale with --arc-s: 1 on phones (the approved layout, unchanged), larger on a desktop screen.
+const px = n => `calc(${n}px * var(--arc-s))`;
 const at = (key, side = 'left') => {
   const g = ARC_LAYOUT[key];
-  return `${side}:calc(var(--arc-${side}) + ${g.x - g.d / 2}px);bottom:calc(var(--arc-bottom) + ${g.y - g.d / 2}px);width:${g.d}px;height:${g.d}px`;
+  return `${side}:calc(var(--arc-${side}) + ${px(g.x - g.d / 2)});bottom:calc(var(--arc-bottom) + ${px(g.y - g.d / 2)});width:${px(g.d)};height:${px(g.d)}`;
 };
 
 const CSS = `
 body.hud-arc{--arc-top:max(24px,calc(env(safe-area-inset-top,0px) + 6px));--arc-left:env(safe-area-inset-left,0px);--arc-right:env(safe-area-inset-right,0px);
- --arc-bottom:max(0px,calc(env(safe-area-inset-bottom,0px) - 30px));--arc-ink:${INK};--arc-cyan:${CYAN};--arc-amber:${AMBER};--arc-lime:${LIME};--arc-white:${WHITE};--arc-idle:${IDLE}}
+ --arc-bottom:max(0px,calc(env(safe-area-inset-bottom,0px) - 30px));--arc-s:1;--arc-lift:0px;--arc-ink:${INK};--arc-cyan:${CYAN};--arc-amber:${AMBER};--arc-lime:${LIME};--arc-white:${WHITE};--arc-idle:${IDLE}}
 /* The classic pieces this layout replaces. Hidden, not removed: the game still drives them. */
 body.hud-arc header,body.hud-arc .health-preserved,body.hud-arc #hud .mission,body.hud-arc .helm,body.hud-arc .controls-hint,body.hud-arc .telegraph,
 body.hud-arc .joystick-label,body.hud-arc #intercept,body.hud-arc #s3-boost,body.hud-arc #s3-badge,body.hud-arc .supply-cue,body.hud-arc .read-icon,
@@ -188,9 +191,9 @@ body.hud-arc #toast.show{animation:arc-in .16s ease-out}
 #arc-hints span{position:fixed;z-index:5;font:700 11px/1 Arial,sans-serif;letter-spacing:.4px;color:#f7feff;background:rgba(6,29,42,.82);
  padding:5px 8px;border-radius:9px;pointer-events:none;opacity:0;transition:opacity .5s;white-space:nowrap}
 body.arc-hints #arc-hints span{opacity:1}
-#arc-hint-intercept{left:calc(var(--arc-left) + ${ARC_LAYOUT.intercept.x + ARC_LAYOUT.intercept.d / 2 + 8}px);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.intercept.y - 10}px)}
-#arc-hint-boost{left:calc(var(--arc-left) + ${ARC_LAYOUT.boost.x + ARC_LAYOUT.boost.d / 2 + 8}px);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.boost.y - 10}px)}
-#arc-hint-steer{right:calc(var(--arc-right) + ${ARC_LAYOUT.joystick.x}px);transform:translateX(50%);bottom:calc(var(--arc-bottom) + ${ARC_LAYOUT.joystick.y + ARC_LAYOUT.joystick.d / 2 + 10}px)}
+#arc-hint-intercept{left:calc(var(--arc-left) + ${px(ARC_LAYOUT.intercept.x + ARC_LAYOUT.intercept.d / 2 + 8)});bottom:calc(var(--arc-bottom) + ${px(ARC_LAYOUT.intercept.y - 10)})}
+#arc-hint-boost{left:calc(var(--arc-left) + ${px(ARC_LAYOUT.boost.x + ARC_LAYOUT.boost.d / 2 + 8)});bottom:calc(var(--arc-bottom) + ${px(ARC_LAYOUT.boost.y - 10)})}
+#arc-hint-steer{right:calc(var(--arc-right) + ${px(ARC_LAYOUT.joystick.x)});transform:translateX(50%);bottom:calc(var(--arc-bottom) + var(--arc-lift) + ${px(ARC_LAYOUT.joystick.y + ARC_LAYOUT.joystick.d / 2 + 10)})}
 .arc-eq.empty .arc-face{stroke:#a7c4db66;fill-opacity:.62}.arc-eq.empty .arc-stroke{stroke:#a7c4db99}.arc-eq.empty .arc-fill{fill:#a7c4db55}.arc-eq.empty .arc-badge circle{fill:#a7c4db}
 .arc-eq.pressed .arc-face{fill:#1b917d;fill-opacity:.95;stroke:#fff}#arc-boost.pressed .arc-face{fill:#a8661a}
 .arc-eq.hidden{display:none}
@@ -198,22 +201,22 @@ body.arc-hints #arc-hints span{opacity:1}
 body.hud-arc:not(.arc-slots) .arc-future{display:none}
 
 /* The existing joystick, moved and restyled. Same element, same handlers, same maths. */
-body.hud-arc #joystick{display:block!important;position:fixed!important;z-index:5;margin:0!important;right:calc(var(--arc-right) + ${ARC_LAYOUT.joystick.x - ARC_LAYOUT.joystick.d / 2}px);
- bottom:max(${ARC_LAYOUT.joystick.y - ARC_LAYOUT.joystick.d / 2}px,calc(env(safe-area-inset-bottom,0px) + 4px));width:${ARC_LAYOUT.joystick.d}px!important;height:${ARC_LAYOUT.joystick.d}px!important;
+body.hud-arc #joystick{display:block!important;position:fixed!important;z-index:5;margin:0!important;right:calc(var(--arc-right) + ${px(ARC_LAYOUT.joystick.x - ARC_LAYOUT.joystick.d / 2)});
+ bottom:calc(max(${px(ARC_LAYOUT.joystick.y - ARC_LAYOUT.joystick.d / 2)},calc(env(safe-area-inset-bottom,0px) + 4px)) + var(--arc-lift));width:${px(ARC_LAYOUT.joystick.d)}!important;height:${px(ARC_LAYOUT.joystick.d)}!important;
  border:0!important;background:transparent!important;border-radius:50%;box-shadow:none}
 body.hud-arc #joystick::before{display:none}body.hud-arc #joystick .joystick-ring{display:none}
 body.hud-arc #joystick .arc-joy{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .arc-joy .o{fill:var(--arc-ink);fill-opacity:.39;stroke:#ffffffaa;stroke-width:1}.arc-joy .i{fill:none;stroke:#ffffff50;stroke-width:1}
 .arc-joy .m{fill:none;stroke:var(--arc-white);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
-body.hud-arc #joystick.arc-held .arc-joy .o{fill-opacity:.55;stroke:var(--arc-cyan)}
+body.hud-arc #joystick:is(.arc-held,.arc-keys) .arc-joy .o{fill-opacity:.55;stroke:var(--arc-cyan)}
 body.hud-arc #joystick[data-cruise=on] .arc-joy .o{stroke:var(--arc-cyan);stroke-width:2}
 body.hud-arc #joystick[data-cruise=on] .arc-joy .i{stroke:#61f4e270}
-body.hud-arc #stick{width:${ARC_LAYOUT.joystick.thumb}px!important;height:${ARC_LAYOUT.joystick.thumb}px!important;left:${(ARC_LAYOUT.joystick.d - ARC_LAYOUT.joystick.thumb) / 2}px!important;
- top:${(ARC_LAYOUT.joystick.d - ARC_LAYOUT.joystick.thumb) / 2}px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:0!important;color:transparent}
+body.hud-arc #stick{width:${px(ARC_LAYOUT.joystick.thumb)}!important;height:${px(ARC_LAYOUT.joystick.thumb)}!important;left:${px((ARC_LAYOUT.joystick.d - ARC_LAYOUT.joystick.thumb) / 2)}!important;
+ top:${px((ARC_LAYOUT.joystick.d - ARC_LAYOUT.joystick.thumb) / 2)}!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:0!important;color:transparent}
 #stick .arc-thumb{width:100%;height:100%;overflow:visible}.arc-thumb .t1{fill:var(--arc-ink);fill-opacity:.9;stroke:#c2f7fd;stroke-width:1.4}.arc-thumb .t2{fill:none;stroke:#ffffff38}
-.arc-thumb path{fill:var(--arc-cyan)}body.hud-arc #joystick.arc-held .arc-thumb .t1{fill:#0d4a52;stroke:var(--arc-cyan);stroke-width:2}
-body.hud-arc #cruise-stop{left:auto;right:calc(var(--arc-right) + ${ARC_LAYOUT.joystick.x}px);transform:translateX(50%);
- bottom:calc(max(${ARC_LAYOUT.joystick.y - ARC_LAYOUT.joystick.d / 2}px,calc(env(safe-area-inset-bottom,0px) + 4px)) + ${ARC_LAYOUT.joystick.d + 8}px);
+.arc-thumb path{fill:var(--arc-cyan)}body.hud-arc #joystick:is(.arc-held,.arc-keys) .arc-thumb .t1{fill:#0d4a52;stroke:var(--arc-cyan);stroke-width:2}
+body.hud-arc #cruise-stop{left:auto;right:calc(var(--arc-right) + ${px(ARC_LAYOUT.joystick.x)});transform:translateX(50%);
+ bottom:calc(max(${px(ARC_LAYOUT.joystick.y - ARC_LAYOUT.joystick.d / 2)},calc(env(safe-area-inset-bottom,0px) + 4px)) + var(--arc-lift) + ${px(ARC_LAYOUT.joystick.d + 8)});
  min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #61f4e266;background:rgba(6,29,42,.82);color:var(--arc-white);font:700 12px Arial,sans-serif}
 
 /* Pause menu: the existing pause overlay, with the secondary controls gathered into it. */
@@ -232,6 +235,17 @@ body.hud-arc.filming.counting :is(#arc-bar,#arc-map,#arc-notes,#arc-equip,.arc-e
 body.hud-arc.filming.counting .arc-eq:not(.arc-future){pointer-events:auto!important}
 body.hud-arc.filming.counting.arc-slots .arc-future{opacity:.72!important;visibility:visible}
 body.hud-arc.filming:not(.counting) #arc-hints{display:none}
+
+/* Keyboard shortcuts on the equipment buttons: shown where a mouse or trackpad exists, never on a touch-only phone. */
+.arc-key{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);display:none;min-width:18px;height:16px;padding:0 5px;box-sizing:border-box;border-radius:4px;
+ background:var(--arc-white);color:var(--arc-ink);font:700 10px/16px Arial,sans-serif;text-align:center;letter-spacing:.02em;box-shadow:0 1px 0 #00000066;pointer-events:none;white-space:nowrap}
+#arc-hints .arc-on-keys{display:none}
+@media (any-pointer:fine){.arc-eq .arc-key{display:block}.arc-eq.empty .arc-key{opacity:.6}#arc-hints .arc-on-keys{display:inline}#arc-hints .arc-on-touch{display:none}}
+/* Desktop: the same layout, a little larger and off the screen edges. Phones and tablets keep the approved sizes. */
+@media (pointer:fine) and (min-width:900px) and (min-height:620px){
+ body.hud-arc{--arc-s:1.2;--arc-left:22px;--arc-right:22px;--arc-bottom:18px;--arc-lift:18px}
+ .arc-key{height:18px;line-height:18px;font-size:11px;bottom:-9px}
+}
 
 /* Landscape phones: map beside the bar, smaller notification stack. */
 @media (orientation:landscape) and (max-height:500px){
@@ -365,13 +379,16 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
 
   // ---- Equipment arc ----
   const equip = el(document, 'div', {id: 'arc-equip', role: 'group', 'aria-label': 'Equipment'});
-  const intercept = el(document, 'button', {id: 'arc-intercept', type: 'button', className: 'arc-eq unavailable', 'aria-label': 'Intercept'}, equipSVG('intercept', 29, true));
-  const boost = el(document, 'button', {id: 'arc-boost', type: 'button', className: `arc-eq empty${storedBoost ? '' : ' hidden'}`, 'aria-label': 'Boost'}, equipSVG('boost', 23, true));
+  const intercept = el(document, 'button', {id: 'arc-intercept', type: 'button', className: 'arc-eq unavailable', 'aria-label': 'Intercept', 'aria-keyshortcuts': 'W'},
+    equipSVG('intercept', 29, true) + '<span class="arc-key" aria-hidden="true">W</span>');
+  const boost = el(document, 'button', {id: 'arc-boost', type: 'button', className: `arc-eq empty${storedBoost ? '' : ' hidden'}`, 'aria-label': 'Boost', 'aria-keyshortcuts': 'Space'},
+    equipSVG('boost', 23, true) + '<span class="arc-key" aria-hidden="true">Space</span>');
   const shield = el(document, 'div', {id: 'arc-shield', className: 'arc-eq arc-future', role: 'img', 'aria-label': 'Future slot: shield. Automatic today, not a button'}, equipSVG('shield', 20, false));
   const repair = el(document, 'div', {id: 'arc-repair', className: 'arc-eq arc-future', role: 'img', 'aria-label': 'Future slot: repair. Automatic today, not a button'}, equipSVG('repair', 20, false));
   equip.append(intercept, boost, shield, repair); body.append(equip);
   const hints = el(document, 'div', {id: 'arc-hints', 'aria-hidden': 'true'},
-    `<span id="arc-hint-steer">Drag to steer</span><span id="arc-hint-intercept">Intercept</span>${storedBoost ? '<span id="arc-hint-boost">Boost · collect crates</span>' : ''}`);
+    '<span id="arc-hint-steer"><b class="arc-on-touch">Drag to steer</b><b class="arc-on-keys">Arrow keys: sail and steer</b></span><span id="arc-hint-intercept">Intercept</span>'
+    + (storedBoost ? '<span id="arc-hint-boost">Boost · collect crates</span>' : ''));
   body.append(hints);
   let hintsSeen = false;
   try { hintsSeen = globalThis.sessionStorage?.getItem('sn-arc-hints') === '1'; } catch {}
@@ -387,7 +404,8 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
     joystick.insertAdjacentHTML('afterbegin', `<svg class="arc-joy" viewBox="${-r} ${-r} ${r * 2} ${r * 2}" aria-hidden="true"><circle class="o" r="${r - .5}"/><circle class="i" r="${r - 6}"/>${marks}</svg>`);
     stick.textContent = '';
     stick.insertAdjacentHTML('beforeend', '<svg class="arc-thumb" viewBox="-21 -21 42 42" aria-hidden="true"><circle class="t1" r="20.3"/><circle class="t2" r="17"/><path d="M0 -9L7 7L0 4L-7 7Z"/></svg>');
-    joystick.setAttribute('aria-label', 'Steering joystick. Drag up to sail, sideways to steer. Release to hold course.');
+    joystick.setAttribute('aria-label', 'Steering joystick. Drag up to sail, sideways to steer. Release to hold course. On a keyboard: arrow up to accelerate, arrow down to slow down or reverse, arrow left and right to steer.');
+    joystick.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
     joystick.addEventListener('pointerdown', () => joystick.classList.add('arc-held'));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(type, () => joystick.classList.remove('arc-held'));
   }
@@ -403,6 +421,7 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
   const howto = el(document, 'details', {className: 'arc-howto'}, '<summary>How to play</summary>'
     + '<p><b>Right thumb.</b> Drag the joystick up to sail and sideways to steer. Let go to hold your course; drag down or tap Stop cruise to coast.</p>'
     + '<p><b>Left thumb.</b> Intercept knocks out the cyan-marked drone when it lights up. Boost (amber) gives 8 seconds of extra speed when you have one stored.</p>'
+    + '<p><b>Keyboard.</b> ↑ accelerate, ↓ slow down or reverse, ← → steer, W intercept, Space boost. Keys combine: steer, sail and use equipment at the same time.</p>'
     + '<p>Supply crates, Iron Dome and repairs work automatically. Avoid drone beams, missile circles and mines. Slow to 6 knots at the harbor.</p>');
   menu.append(howto);
   const resume = $('resume'); if (resume) tappable(resume, () => resume.click());
@@ -418,6 +437,26 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
     restart.disabled = !!$('restart')?.disabled;
   }
 
+  // Keyboard feedback, presentation only: W and Space flash their button as a tap does; the joystick thumb leans with the arrows.
+  // The game reads the keys itself; nothing here changes the run.
+  const arrows = new Set(), thumb = stick?.querySelector('.arc-thumb');
+  const lean = () => {
+    if (!thumb) return;
+    const x = (arrows.has('ArrowRight') ? 1 : 0) - (arrows.has('ArrowLeft') ? 1 : 0), y = (arrows.has('ArrowDown') ? 1 : 0) - (arrows.has('ArrowUp') ? 1 : 0);
+    thumb.style.transform = x || y ? `translate(calc(${x * 13}px * var(--arc-s)),calc(${y * 13}px * var(--arc-s)))` : '';
+    joystick?.classList.toggle('arc-keys', !!(x || y));
+  };
+  const flash = node => { node.classList.add('pressed'); setTimeout(() => node.classList.remove('pressed'), 140); };
+  globalThis.addEventListener?.('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('input,textarea,[contenteditable="true"]')) return;
+    if (lastState !== 'playing') return;
+    if (e.code?.startsWith('Arrow')) { arrows.add(e.code); lean(); }
+    else if (!e.repeat && e.code === 'KeyW') flash(intercept);
+    else if (!e.repeat && e.code === 'Space' && storedBoost) flash(boost);
+  });
+  globalThis.addEventListener?.('keyup', e => { if (arrows.delete(e.code)) lean(); });
+  globalThis.addEventListener?.('blur', () => { arrows.clear(); lean(); });
+
   // Escape pauses and resumes on a keyboard.
   let lastState = 'intro';
   globalThis.addEventListener?.('keydown', e => {
@@ -432,6 +471,7 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
   return {
     view: arcView,
     update(run, state, target = -1) {
+      if (state !== 'playing' && arrows.size) { arrows.clear(); lean(); }
       lastState = state;
       const hinting = !hintsSeen && state === 'playing' && run.time < 12;
       if (!hintsSeen && state === 'playing' && run.time >= 12) { hintsSeen = true; try { globalThis.sessionStorage?.setItem('sn-arc-hints', '1'); } catch {} }

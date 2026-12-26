@@ -36,9 +36,17 @@ Local only. Nothing was deployed, pushed or written to a production service. "He
 - `npm run verify`: PASS, 29 approved assets byte-identical, 129 modules parse. `npm run test:replay`: PASS (22 voyages, 20–240 fps). Season 2 rules, replay and migrations pinned by hash; 126 voyages: Season 3 with both features off equals Season 2 and verifies on the Season 2 replay.
 - `node --test server/api.test.js`: 10/10.
 
+## Unified HUD and desktop keys (2026-12-26)
+
+- `npm test` 57/57 after the change; `npm run verify` and `npm run test:replay` PASS. `release-integration-tests.mjs` section 5: arrows + W + Space combine without interrupting throttle or steering; held and auto-repeated keys act once; the Hebrew layout (key text `׳`, code `KeyW`) intercepts; WASD, E, Q and F do nothing; Space's keyup is prevented during a voyage. `integration-tests.mjs` now intercepts with W.
+- `hud-check.mjs keys` 21/21, real key events through headless Chrome with no touch, at 1440×900 and 1280×800 on the release entry: Thumb Arc on the desktop; ↑ + ← together with the thumb leaning; W while accelerating and turning (a real intercept, button flash, movement kept); held W once; Hebrew W; Space during a right turn (boost on, one charge); legacy keys inert; ↓ reverses; a mouse click on Boost; 1.2× layout off the edges. Phone 390×844 with touch: approved sizes and positions unchanged (Intercept 58 px at 24 px from the left, joystick 120 px), no key badges or key hints.
+- `hud-check.mjs rc` 14/14 (desktop now expects Thumb Arc with W and Space badges; phone shows none), `all` 30/30, `defeat` 51/51.
+- Screenshots: desktop lobby, start, intercept and boost-in-a-turn at both sizes; phone portrait and landscape (review folder, not committed).
+- Not re-measured: frame time with the Arc HUD at desktop size. The Arc and Classic HUDs measured within 0.5 ms p95 of each other on this Mac (table below); the change adds two small labels and no per-frame work beyond the existing HUD refresh.
+
 ## Browser checks (headless, against the release-candidate server)
 
-- `hud-check.mjs rc` 12/12: plain entry with no panels, HUD switch or debug handle; Thumb Arc on touch and Classic with a mouse; ranked Season 3 voyage ends through the rules alone; defeat line with its underwater ending; the server re-sailed the replay and saved it with the same score; Try again; `&defeat=1` and `&charge=1` ignored outside review voyages; landscape; review voyages still practice.
+- `hud-check.mjs rc` 12/12: plain entry with no panels, HUD switch or debug handle; Thumb Arc on touch and (before the unified HUD) Classic with a mouse; ranked Season 3 voyage ends through the rules alone; defeat line with its underwater ending; the server re-sailed the replay and saved it with the same score; Try again; `&defeat=1` and `&charge=1` ignored outside review voyages; landscape; review voyages still practice.
 - `hud-check.mjs all` 30/30 (multi-touch, layout at eight sizes, safe areas, rotation). `hud-check.mjs defeat` 51/51 (drone, mine and missile defeats; muted; Skip in each phase with immediate restart; five defeats in a row with no voices left; a win after a defeat; landscape; desktop; backgrounding; audio: two voices at the line, sea under at 4.4 s, sea back at 5.05 s, no voices at the scorecard).
 - `hud-check.mjs soak` 5/5: six consecutive ranked voyages in one page, each verified and saved; no console errors or exceptions (after adding an empty favicon link; the page used to request a missing `favicon.ico`); no voices left at any scorecard; heap after forced GC 12.3 → 12.2 MB; page nodes constant (406) apart from one leaderboard row per saved voyage; listeners constant (131).
 

@@ -87,7 +87,12 @@ Android phone (Chrome), on the private Wi-Fi review server:
 
 iPhone (Safari), if available: the same list, plus the safe areas (notch and home indicator) in both orientations and audio after the silent switch is toggled.
 
-Computer: the Classic HUD with a mouse; keyboard arrows, Space or E (Intercept), Q or F (Boost); Esc, Enter or Space skip the defeat.
+Computer (Chrome, and Safari or Firefox if available):
+- [ ] Thumb Arc HUD, a little larger than on the phone; W and Space badges on Intercept and Boost; both buttons work with a mouse click.
+- [ ] Hold ↑ and ← (or →) together, then press W: the ship keeps accelerating and turning while it intercepts.
+- [ ] Collect a boost crate, then press Space during a turn: the boost starts and the turn continues. Holding Space uses one charge only.
+- [ ] Switch the keyboard to Hebrew: arrows, W and Space still work.
+- [ ] ↓ slows down, then reverses. Esc pauses; Esc, Enter or Space skip the defeat.
 
 ## 5. Private preview deployment plan (not executed)
 

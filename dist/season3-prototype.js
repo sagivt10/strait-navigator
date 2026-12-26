@@ -80,7 +80,7 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
   let button = null;
   if (choice.config.storedBoost) {
     button = document.createElement('button'); button.id = 's3-boost'; button.type = 'button'; button.disabled = true;
-    button.innerHTML = '<strong>Boost ×0</strong><small>Q / F</small>'; button.setAttribute('aria-label', 'Boost. Q or F.');
+    button.innerHTML = '<strong>Boost ×0</strong><small>Space</small>'; button.setAttribute('aria-label', 'Boost. Space.'); button.setAttribute('aria-keyshortcuts', 'Space');
     button.addEventListener('pointerdown', e => { e.preventDefault(); onBoost(); });
     button.addEventListener('click', e => { if (e.detail === 0) onBoost(); }); // keyboard activation only; touch uses pointerdown
     document.querySelector('#intercept')?.after(button) ?? document.body.append(button);
@@ -147,7 +147,7 @@ export function installSeason3Prototype(THREE, {scene, document, choice, onBoost
         button.disabled = !playing || reason === 'empty' || reason === 'off';
         button.classList.toggle('ready', playing && !reason); button.classList.toggle('active', active);
         button.querySelector('strong').textContent = active ? `Boost ${Math.ceil(run.boostUntil - run.time)}s` : `Boost ×${run.boostCharges}`;
-        button.querySelector('small').textContent = active ? 'Speed ×1.84' : reason === 'empty' ? 'Collect a boost crate' : reason === 'reverse' ? 'Forward first' : `Q / F · max ${MAX_BOOST_CHARGES}`;
+        button.querySelector('small').textContent = active ? 'Speed ×1.84' : reason === 'empty' ? 'Collect a boost crate' : reason === 'reverse' ? 'Forward first' : `Space · max ${MAX_BOOST_CHARGES}`;
       }
     },
     /** Red dots for live mines on the minimap. */

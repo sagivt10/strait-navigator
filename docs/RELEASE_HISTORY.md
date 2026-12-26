@@ -54,7 +54,8 @@ No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this 
 
 ## M7: Season 3 release candidate (local only, not released)
 
-- The plain entry runs Season 3 (variant D: mines and stored boost, no starting boost) with the Thumb Arc HUD on touch screens and the Classic HUD with a mouse. Ranked on the new Season 3 board.
+- The plain entry runs Season 3 (variant D: mines and stored boost, no starting boost) with the Thumb Arc HUD on phones and desktops alike. Ranked on the new Season 3 board.
+- Desktop keys, by physical key so any keyboard layout works: arrows sail and steer, W intercepts, Space boosts; keys combine, and the equipment buttons show their key.
 - Defeat sound: the final line ends underwater on its trailing word, followed by a single last bubble (an approved mix of two CC0 recordings), then the scorecard. Mute, Skip, restart and backgrounding stop it cleanly.
 - Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and held behind the server switch `SN_SEASON3` (off in production). No database migration.
 - Prototype panels and review tools stay behind the local review switch. A local test server with an in-memory leaderboard (`tools/season3/rc-server.mjs`) is for private testing only.

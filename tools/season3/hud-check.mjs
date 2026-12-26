@@ -73,7 +73,10 @@ function page(cdp) {
     // CDP: touchEnd with points lifts exactly those fingers; touchEnd with none lifts every finger.
     lift: lifted => api.touch('touchEnd', lifted),
     touch: (type, points) => s('Input.dispatchTouchEvent', {type, touchPoints: points.map(p => ({x: p.x, y: p.y, id: p.id, radiusX: 8, radiusY: 8, force: 1}))}),
-    key: (type, key) => s('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: {ArrowUp: 38, ArrowRight: 39, Escape: 27}[key] || 0}),
+    // key is the character or key name; code is the physical key (defaults from key). keyDown carries the text, as a real key press does.
+    key: (type, key, code = key === ' ' ? 'Space' : key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : key, extra = {}) => s('Input.dispatchKeyEvent', {type, key, code,
+      windowsVirtualKeyCode: {ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Escape: 27, Enter: 13, Space: 32}[code] || (/^Key[A-Z]$/.test(code) ? code.charCodeAt(3) : 0),
+      ...(type === 'keyDown' && key.length === 1 ? {text: key} : {}), ...extra}),
     center: id => api.eval(`(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}})()`),
     async tap(id, pointId = 9) { const c = await api.center(id); await api.touch('touchStart', [{...c, id: pointId}]); await sleep(60); await api.touch('touchEnd', []); },
     dbg: expr => api.eval(`(()=>{const d=globalThis.__snDebug,run=d.run;return (${expr})})()`),
@@ -317,7 +320,7 @@ async function states(p, {sizes = [[390, 844], [844, 390]], huds = ['classic', '
     await p.waitFor(`!document.getElementById('reading').classList.contains('missile')`, 15000, 100); await sleep(1200);
     await p.dbg(`(run.z=__s3.MINE_FIELD_SPAN.near+32,run.x=__s2.channelAt(run.z).center-11,run.heading=0,run.speed=0,run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,true)`); await sleep(900); await shot('minefield');
     await p.dbg(`(run.z=__s3.MINE_FIELD_SPAN.far-60,run.x=__s2.channelAt(run.z).center,run.boostCharges=Math.max(1,run.boostCharges),true)`); await sleep(300);
-    await p.key('keyDown', 'q'); await sleep(60); await p.key('keyUp', 'q'); await sleep(700); await shot('boost');
+    await p.key('keyDown', ' '); await sleep(60); await p.key('keyUp', ' '); await sleep(700); await shot('boost');
     if (hud === 'arc') await p.tap('arc-map'); else await p.tap('map-toggle'); await sleep(400); await shot('map');
     if (hud === 'arc') await p.tap('arc-map', 8); else await p.tap('map-toggle', 8); await sleep(300);
     await p.eval(`dispatchEvent(new Event('blur'))`); await sleep(400); await shot('pause');
@@ -583,15 +586,78 @@ async function rcTests(p) {
   // 4. The review shortcut and the variant switch do nothing without a review voyage.
   await open('?debug=1&defeat=1&charge=1'); await start(); await sleep(4200); r = await p.dbg(`({state:d.state,health:run.health,charges:run.boostCharges})`); u = await ui();
   check('RC: &defeat=1 and &charge=1 are ignored outside review voyages', r.state === 'playing' && r.health === 2 && r.charges === 0 && u.rank === 'Ranked voyage', JSON.stringify(r));
-  // 5. Desktop with a mouse: Classic HUD, ranked, no panels; landscape phone: Arc.
+  // 5. Desktop with a mouse: Thumb Arc (unified HUD), ranked, no panels, key badges; landscape phone: Arc without key badges.
   await open('?debug=1', {w: 1280, h: 800, touch: false}); await start(false); await sleep(1500); u = await ui(); await p.shot(join(dir, 'rc-1280x800-playing.png'));
-  check('RC desktop: Classic HUD with a mouse, ranked, no prototype badge', !u.arc && u.rank === 'Ranked voyage' && !u.panel && !/S3|practice/i.test(u.badge), JSON.stringify(u));
+  check('RC desktop: Thumb Arc HUD with a mouse, ranked, no prototype badge', u.arc && u.rank === 'Ranked voyage' && !u.panel && !/S3|practice/i.test(u.badge), JSON.stringify(u));
+  const badges = () => p.eval(`[...document.querySelectorAll('.arc-eq .arc-key')].map(k=>({text:k.textContent,shown:getComputedStyle(k).display!=='none'}))`);
+  let b = await badges(); check('RC desktop: W and Space badges shown on the equipment buttons', b.length === 2 && b.every(x => x.shown) && b.map(x => x.text).join() === 'W,Space', JSON.stringify(b));
   await p.s('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
   await open('?debug=1', {w: 844, h: 390}); await start(); await sleep(1500); u = await ui(); await p.shot(join(dir, 'rc-844x390-playing.png'));
   check('RC phone landscape: Thumb Arc, ranked', u.arc && u.rank === 'Ranked voyage', JSON.stringify(u));
+  b = await badges(); check('RC phone: no keyboard badges on a touch-only device', b.length === 2 && b.every(x => !x.shown), JSON.stringify(b));
   // 6. A review voyage still works on localhost, and stays practice.
   await open('?look=public&s3=D&hud=arc'); await start(); await sleep(1200); u = await ui();
   check('RC: a review voyage (?s3=D&hud=arc) keeps its panel and stays practice', u.panel && /Practice/.test(u.rank), JSON.stringify(u));
+}
+
+// Unified HUD, desktop keyboard: real key events through Chrome (no touch), on the release entry of the RC server.
+// Physical codes, combined keys, held keys, the Hebrew layout (key text differs, code is the same), mouse clicks on the buttons.
+// Charges are added through the debug handle, so these voyages are practice-quality evidence only (the server would refuse them).
+async function keysTests(p) {
+  const dir = join(OUT, 'keys'); await mkdir(dir, {recursive: true});
+  const st = () => p.dbg(`({state:d.state,input:d.input(),left:run.interceptsLeft,charges:run.boostCharges,boosting:run.boostUntil>run.time,speed:run.speed,heading:run.heading,
+    toast:document.getElementById('toast').textContent,arc:document.body.classList.contains('hud-arc'),pressedI:document.getElementById('arc-intercept').classList.contains('pressed'),
+    lean:document.getElementById('joystick').classList.contains('arc-keys'),thumb:getComputedStyle(document.querySelector('#stick .arc-thumb')).transform})`);
+  for (const [w, h] of [[1440, 900], [1280, 800]]) {
+    await p.view(w, h, {dpr: 1}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.goto(`${RC}?debug=1`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); await sleep(800);
+    await p.shot(join(dir, `desktop-${w}x${h}-lobby.png`));
+    const c = await p.center('start'); for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1});
+    await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000); await sleep(1200);
+    let s = await st(); check(`${w}x${h}: Thumb Arc on a desktop, ranked voyage`, s.arc && s.state === 'playing', JSON.stringify(s));
+    await p.shot(join(dir, `desktop-${w}x${h}-start.png`));
+    // Accelerate while steering, then intercept: movement never drops.
+    await p.key('keyDown', 'ArrowUp'); await p.key('keyDown', 'ArrowLeft'); await sleep(900);
+    s = await st(); check(`${w}x${h}: ↑ + ← together: throttle and left steer; the joystick thumb leans up-left`, s.input.throttle > 0 && s.input.steer === -1 && s.lean && /matrix\(1, 0, 0, 1, -[\d.]+, -[\d.]+\)/.test(s.thumb), JSON.stringify({input: s.input, thumb: s.thumb}));
+    await p.dbg(`(document.getElementById('toast').textContent='',true)`); await p.key('keyDown', 'w'); await sleep(40);
+    s = await st(); check(`${w}x${h}: W while accelerating and turning: an intercept attempt, button flash, throttle and steering kept`,
+      (/No eligible drone|No intercepts/.test(s.toast) || s.left < 1) && s.pressedI && s.input.throttle > 0 && s.input.steer === -1, JSON.stringify(s));
+    await p.shot(join(dir, `desktop-${w}x${h}-intercept-key.png`));
+    await p.dbg(`(document.getElementById('toast').textContent='',true)`);
+    for (let i = 0; i < 5; i++) { await p.key('keyDown', 'w', 'KeyW', {autoRepeat: true}); await sleep(30); }
+    s = await st(); check(`${w}x${h}: held W (auto-repeat) acts once`, s.toast === '', s.toast); await p.key('keyUp', 'w');
+    // Hebrew layout: the W key types ׳ (geresh); the physical code is still KeyW.
+    await p.dbg(`(document.getElementById('toast').textContent='',true)`); await p.key('keyDown', '\u05f3', 'KeyW'); await sleep(40); await p.key('keyUp', '\u05f3', 'KeyW');
+    s = await st(); check(`${w}x${h}: Hebrew layout: the W key intercepts`, /No eligible drone|No intercepts/.test(s.toast) || s.left < 1, s.toast);
+    // Boost during a turn, Space held: one charge, steering kept.
+    await p.dbg('(run.boostCharges=2,true)'); await p.key('keyUp', 'ArrowLeft'); await p.key('keyDown', 'ArrowRight'); await sleep(300);
+    await p.key('keyDown', ' '); for (let i = 0; i < 4; i++) { await sleep(40); await p.key('keyDown', ' ', 'Space', {autoRepeat: true}); } await sleep(150);
+    s = await st(); check(`${w}x${h}: Space during a right turn: boost on, one charge used, throttle and steering kept`, s.boosting && s.charges === 1 && s.input.throttle > 0 && s.input.steer === 1, JSON.stringify(s));
+    await p.shot(join(dir, `desktop-${w}x${h}-boost-turn.png`));
+    await p.key('keyUp', ' ');
+    // Legacy keys do nothing; ↓ slows or reverses.
+    await p.dbg('(run.boostUntil=run.time,true)');
+    for (const k of ['a', 'd', 's', 'q', 'f', 'e']) await p.key('keyDown', k); await sleep(200);
+    s = await st(); check(`${w}x${h}: legacy A/S/D/Q/F/E keys do nothing`, s.charges === 1 && !s.boosting && s.input.steer === 1 && s.input.throttle > 0, JSON.stringify(s));
+    for (const k of ['a', 'd', 's', 'q', 'f', 'e', 'ArrowRight', 'ArrowUp']) await p.key('keyUp', k);
+    await p.key('keyDown', 'ArrowDown'); await sleep(500); s = await st(); check(`${w}x${h}: ↓ slows down or reverses`, s.input.throttle < 0 && s.input.steer === 0, JSON.stringify(s.input)); await p.key('keyUp', 'ArrowDown');
+    // Mouse click on the boost button still works.
+    const bb = await p.center('arc-boost'); await p.dbg('(run.boostUntil=run.time,true)');
+    for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: bb.x, y: bb.y, button: 'left', clickCount: 1});
+    await sleep(150); s = await st(); check(`${w}x${h}: a mouse click on Boost works`, s.boosting && s.charges === 0, JSON.stringify(s));
+    const size = await p.eval(`(()=>{const r=id=>{const b=document.getElementById(id).getBoundingClientRect();return [Math.round(b.width),Math.round(innerWidth-b.right),Math.round(innerHeight-b.bottom),Math.round(b.left)]};return {intercept:r('arc-intercept'),joystick:r('joystick')}})()`);
+    check(`${w}x${h}: desktop layout scaled 1.2× and off the edges`, size.intercept[0] === 70 && size.joystick[0] === 144 && size.joystick[1] >= 20, JSON.stringify(size));
+    await p.dbg(`(run.invulnerable=0,true)`);
+  }
+  // Phone, touch: the approved layout is unchanged and shows no key hints.
+  await p.view(390, 844, {dpr: 2}); await p.goto(`${RC}?debug=1`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); await sleep(800);
+  await p.eval(`document.getElementById('start').click()`); await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000); await sleep(1500);
+  const phone = await p.eval(`(()=>{const b=document.getElementById('arc-intercept').getBoundingClientRect(),j=document.getElementById('joystick').getBoundingClientRect();
+    return {intercept:[Math.round(b.width),Math.round(b.left),Math.round(innerHeight-b.bottom)],joystick:Math.round(j.width),keys:[...document.querySelectorAll('.arc-key')].filter(k=>getComputedStyle(k).display!=='none').length,
+    hint:getComputedStyle(document.querySelector('#arc-hints .arc-on-keys')).display}})()`);
+  check('Phone 390x844: approved sizes and positions unchanged, no key badges or key hints', phone.intercept[0] === 58 && phone.intercept[1] === 24 && phone.joystick === 120 && phone.keys === 0 && phone.hint === 'none', JSON.stringify(phone));
+  await p.shot(join(dir, 'phone-390x844-playing.png'));
+  await p.view(844, 390, {dpr: 2}); await sleep(800); await p.shot(join(dir, 'phone-844x390-playing.png'));
 }
 
 // Soak (M7 audit): consecutive ranked release voyages in one page. After each voyage: forced GC, then heap, DOM nodes
@@ -669,6 +735,7 @@ try {
   if (MODE === 'probe') await probe(p);
   if (MODE === 'defeat') await defeatTests(p);
   if (MODE === 'rc') await rcTests(p);
+  if (MODE === 'keys') await keysTests(p);
   if (MODE === 'soak') await soakTests(p);
   if (MODE === 'domdiff') await domDiff(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});

@@ -19,11 +19,13 @@ const place = (hostname, search) => ({hostname, search});
     assert.deepEqual(hudChoice(place(host, '?hud=arc'), {coarse}), {hud: 'arc', slots: false, implicit: false});
     assert.deepEqual(hudChoice(place(host, '?hud=ARC&slots=1'), {coarse}), {hud: 'arc', slots: true, implicit: false});
     assert.deepEqual(hudChoice(place(host, '?hud=classic&slots=1'), {coarse}), {hud: 'classic', slots: false, implicit: false});
-    // M6: a Season 3 review voyage without ?hud= gets Thumb Arc on a touch device, Classic with a mouse.
-    assert.deepEqual(hudChoice(place(host, '?s3=D'), {coarse}), {hud: coarse ? 'arc' : 'classic', slots: false, implicit: true});
+    // Unified HUD: a Season 3 review voyage without ?hud= gets Thumb Arc on touch and with a mouse alike.
+    assert.deepEqual(hudChoice(place(host, '?s3=D'), {coarse}), {hud: 'arc', slots: false, implicit: true});
     assert.deepEqual(hudChoice(place(host, '?s3=D&hud=classic'), {coarse}), {hud: 'classic', slots: false, implicit: false});
   }
-  pass('HUD switch: off on every non-local host; Arc by default for touch Season 3 review voyages, Classic kept as an option');
+  for (const host of ['strait-navigator.netlify.app', 'localhost']) for (const coarse of [true, false])
+    assert.deepEqual(hudChoice(place(host, ''), {coarse, release: true}), {hud: 'arc', slots: false, implicit: true, release: true}, 'the release HUD is Thumb Arc on every device');
+  pass('HUD switch: off on every non-local host; Thumb Arc is the release and review default on touch and desktop; Classic kept as a local option');
 }
 
 // 2. Presentation only: the HUD never writes to the run, and the game builds and steps runs the same way for either HUD.
