@@ -460,7 +460,7 @@ export function installArcHud({document, choice, storedBoost = false, actions}) 
   // Escape pauses and resumes on a keyboard.
   let lastState = 'intro';
   globalThis.addEventListener?.('keydown', e => {
-    if (e.key !== 'Escape' || e.repeat) return;
+    if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return; // already used, e.g. to skip the opening film
     if (lastState === 'playing' || lastState === 'docking') actions.pause(); else if (lastState === 'paused') $('resume')?.click();
   });
 

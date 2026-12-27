@@ -46,6 +46,7 @@ const place = (hostname, search) => ({hostname, search});
   }
   const hud = await readFile('dist/hud-arc.js', 'utf8'), game = await readFile('dist/game.js', 'utf8');
   assert(!/\brun\s*\.\s*[A-Za-z_$][\w$]*\s*(?:=(?!=)|\+=|-=|\+\+|--)|\brun\s*\[/.test(hud), 'hud-arc.js never assigns to the run');
+  assert(hud.includes("if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;"), 'the Escape that skips the opening film does not also pause the voyage');
   assert(!/stepRun|createRun|fireIntercept|activateBoost/.test(hud), 'hud-arc.js never steps the simulation or fires equipment itself');
   assert(game.includes("const createRun=options=>season3?Season3.createRun({...options,season3:season3.config}):createSeason2Run(options);"), 'createRun does not depend on the HUD');
   assert(game.includes('const stepRun=season3?Season3.stepRun:stepSeason2Run;'), 'stepRun does not depend on the HUD');

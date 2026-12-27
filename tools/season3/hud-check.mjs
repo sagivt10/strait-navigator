@@ -664,6 +664,35 @@ async function keysTests(p) {
   await p.view(844, 390, {dpr: 2}); await sleep(800); await p.shot(join(dir, 'phone-844x390-playing.png'));
 }
 
+// A hosted build (SN_LIVE_URL): the page a visitor gets, with no debug handle. Starts a voyage and leaves it unfinished,
+// so no score is ever saved; on production this opens ranked tickets, which expire by themselves.
+async function liveTests(p) {
+  const url = process.env.SN_LIVE_URL, rank = process.env.SN_LIVE_RANK || 'Ranked voyage', dir = join(OUT, 'live'), errors = []; await mkdir(dir, {recursive: true});
+  await p.s('Log.enable');
+  p.on(m => {
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text);
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(`${m.params.entry.text} ${m.params.entry.url || ''}`);
+  });
+  for (const [name, w, h, touch] of [['desktop', 1440, 900, false], ['phone', 390, 844, true]]) {
+    await p.view(w, h, {dpr: touch ? 2 : 1}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: touch, ...(touch ? {maxTouchPoints: 5} : {})});
+    await p.goto(url); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 40000);
+    check(`${name}: the new graphics load`, await newGraphics(p)); await sleep(1500); await p.shot(join(dir, `${name}-lobby.png`));
+    const c = await p.eval(`(()=>{const b=document.getElementById('start');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    if (touch) { await p.touch('touchStart', [{...c, id: 60}]); await sleep(50); await p.touch('touchEnd', []); }
+    else for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1});
+    await p.waitFor(`document.body.classList.contains('arc-playing')`, 20000); await sleep(1500);
+    if (await p.eval(`document.body.classList.contains('filming')`)) await p.key('keyDown', 'Escape').then(() => p.key('keyUp', 'Escape'));
+    await p.waitFor(`!document.body.classList.contains('filming')`, 15000); await sleep(1200);
+    await p.key('keyDown', 'ArrowUp'); await sleep(2500);
+    const u = await p.eval(`({arc:document.body.classList.contains('hud-arc'),rank:document.getElementById('rank-mode').textContent,knots:+document.querySelector('.arc-speed strong').textContent,
+      badges:[...document.querySelectorAll('.arc-key')].filter(k=>getComputedStyle(k).display!=='none').length,panel:!!document.getElementById('s3-panel'),debug:typeof globalThis.__snDebug})`);
+    await p.shot(join(dir, `${name}-sailing.png`)); await p.key('keyUp', 'ArrowUp');
+    check(`${name}: new HUD, sailing, "${rank}", no review tools`, u.arc && u.knots > 0 && u.rank.includes(rank) && u.badges === (touch ? 0 : 2) && !u.panel && u.debug === 'undefined', JSON.stringify(u));
+  }
+  const real = errors.filter(e => !(process.env.SN_LIVE_RANK && /\/api\//.test(e)));
+  check('no page errors', real.length === 0, real.slice(0, 3).join(' | '));
+}
+
 // Desktop frame times on the release entry in the graphics players get: 20 s of sailing per run, measured from 1 s in
 // (the start hitch is reported apart). Run it alone: another browser on the same GPU spoils the numbers.
 async function perfTests(p, runs = 2) {
@@ -756,6 +785,7 @@ try {
   if (MODE === 'rc') await rcTests(p);
   if (MODE === 'keys') await keysTests(p);
   if (MODE === 'perf') await perfTests(p);
+  if (MODE === 'live') await liveTests(p);
   if (MODE === 'soak') await soakTests(p);
   if (MODE === 'domdiff') await domDiff(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
