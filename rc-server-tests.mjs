@@ -38,7 +38,11 @@ const ask = (path, {method = 'GET', host = origin, body, type} = {}) => new Prom
 });
 try {
   await new Promise((resolve, reject) => { child.stdout.once('data', resolve); child.once('exit', () => reject(new Error('server did not start'))); });
-  const home = await ask('/'), disk = await fs.readFile('dist/index.html', 'utf8');
+  for (const [asked, to] of [['/', '/?look=public'], ['/index.html?debug=1', '/?debug=1&look=public']]) {
+    const r = await ask(asked); assert.equal(r.status, 302); assert.equal(r.headers.location, to, 'on this Mac the plain address opens the graphics players get, not the old look');
+  }
+  assert.equal((await ask('/?look=classic')).status, 200, 'an explicit look is respected');
+  const home = await ask('/?look=public'), disk = await fs.readFile('dist/index.html', 'utf8');
   assert.equal(home.status, 200); assert.match(home.headers['content-security-policy'], /connect-src 'self'/, 'the page may only connect back to this server');
   assert.match(home.text, /id="rc-env"[^>]*>LOCAL TEST · Season 3 release candidate/, 'the served lobby says it is a local test');
   assert.equal(home.text.replace(/<div id="rc-env".*?<\/style>/, ''), disk, 'nothing else in the page differs');

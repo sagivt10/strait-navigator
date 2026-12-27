@@ -12,6 +12,8 @@
  *   and an in-memory store that applies the database's own rules. No Supabase, no credentials, no outside
  *   connection: the page may only connect back to this server (CSP).
  * - It does not open the review switch: on the Wi-Fi address the page is exactly the release experience.
+ * - On this Mac the game treats localhost as a review host and draws the old Season 2 graphics unless ?look=public is
+ *   given (dist/presentation.js). So the page opened here without a look is redirected to ?look=public: same as players.
  */
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -20,6 +22,7 @@ import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {createApi} from '../../server/api.js';
 import {createMemoryStore} from './memory-store.mjs';
+import {isLocal} from '../../dist/presentation.js';
 
 const root = path.resolve(import.meta.dirname, '../../dist');
 const args = process.argv.slice(2), flag = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
@@ -73,6 +76,7 @@ function handler(origin, allowedHosts) {
       req.resume();
       if (req.method !== 'GET' && req.method !== 'HEAD') return deny(res, 405, 'read only');
       const rel = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+      if (rel === '/index.html' && isLocal(url) && !url.searchParams.has('look')) { url.searchParams.set('look', 'public'); return send(res, 302, 'text/plain; charset=utf-8', '', {Location: `/${url.search}`}); }
       if (rel.split('/').some(part => part.startsWith('.'))) return deny(res, 404, 'not found');
       const file = path.resolve(root, '.' + rel), type = types[path.extname(file).toLowerCase()];
       if (!file.startsWith(root + path.sep) || !type) return deny(res, 404, 'not found');

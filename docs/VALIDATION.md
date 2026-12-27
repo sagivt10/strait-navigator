@@ -36,13 +36,21 @@ Local only. Nothing was deployed, pushed or written to a production service. "He
 - `npm run verify`: PASS, 29 approved assets byte-identical, 129 modules parse. `npm run test:replay`: PASS (22 voyages, 20–240 fps). Season 2 rules, replay and migrations pinned by hash; 126 voyages: Season 3 with both features off equals Season 2 and verifies on the Season 2 replay.
 - `node --test server/api.test.js`: 10/10.
 
+## Correction: graphics used by the localhost checks (2026-12-27)
+
+On localhost the game draws the old Season 2 graphics unless `?look=public` is given. The release-candidate server's Mac address did not add it, so these earlier runs used the old graphics: `hud-check.mjs rc`, `soak` and `keys`, their screenshots, and the "M7 release entry (Classic, mouse)" performance row. The Wi-Fi address (the owner's phone test), `all`, `defeat` and the two Arc performance rows used the new graphics and stand.
+
+- The server now redirects the Mac's plain address to `?look=public`; `rc-server-tests.mjs` checks it, and `rc` and `keys` assert that the modelled captain and patrol vessel load.
+- Rerun in the new graphics: `keys` 23/23, `rc` 15/15, `soak` 5/5 (six voyages, no console errors, no voices left, heap 14.7 → 15.9 MB, 413 page nodes throughout), `npm test` 57/57.
+- `hud-check.mjs perf`, desktop release entry with the Thumb Arc HUD, 1440×900 at DPR 2, headless Chrome on the Mac GPU, 20 s of sailing, 2 runs: median 16.7 ms, p95 16.7–16.8 ms, p99 16.8 ms.
+
 ## Unified HUD and desktop keys (2026-12-26)
 
 - `npm test` 57/57 after the change; `npm run verify` and `npm run test:replay` PASS. `release-integration-tests.mjs` section 5: arrows + W + Space combine without interrupting throttle or steering; held and auto-repeated keys act once; the Hebrew layout (key text `׳`, code `KeyW`) intercepts; WASD, E, Q and F do nothing; Space's keyup is prevented during a voyage. `integration-tests.mjs` now intercepts with W.
 - `hud-check.mjs keys` 21/21, real key events through headless Chrome with no touch, at 1440×900 and 1280×800 on the release entry: Thumb Arc on the desktop; ↑ + ← together with the thumb leaning; W while accelerating and turning (a real intercept, button flash, movement kept); held W once; Hebrew W; Space during a right turn (boost on, one charge); legacy keys inert; ↓ reverses; a mouse click on Boost; 1.2× layout off the edges. Phone 390×844 with touch: approved sizes and positions unchanged (Intercept 58 px at 24 px from the left, joystick 120 px), no key badges or key hints.
 - `hud-check.mjs rc` 14/14 (desktop now expects Thumb Arc with W and Space badges; phone shows none), `all` 30/30, `defeat` 51/51.
 - Screenshots: desktop lobby, start, intercept and boost-in-a-turn at both sizes; phone portrait and landscape (review folder, not committed).
-- Not re-measured: frame time with the Arc HUD at desktop size. The Arc and Classic HUDs measured within 0.5 ms p95 of each other on this Mac (table below); the change adds two small labels and no per-frame work beyond the existing HUD refresh.
+- Frame time with the Arc HUD at desktop size: see the correction above.
 
 ## Browser checks (headless, against the release-candidate server)
 
@@ -56,7 +64,7 @@ Local only. Nothing was deployed, pushed or written to a production service. "He
 |---|---|---|---|---|---|
 | M6 (`season3-prototype`), Arc review voyage | 3 | 16.7 ms | 17.3–17.4 ms | 17.6 ms | 17.7–33.3 ms |
 | M7, Arc review voyage | 3 | 16.7 ms | 17.3 ms | 17.6 ms | 17.7 ms |
-| M7 release entry (Classic, mouse) | 2 | 16.7 ms | 16.8 ms | 17.3 ms | 17.5–33.3 ms |
+| M7 release entry (Classic, mouse), old graphics: superseded, see the correction above | 2 | 16.7 ms | 16.8 ms | 17.3 ms | 17.5–33.3 ms |
 
 - Desktop p95 target ≤ 20 ms: met. No difference between M6 and M7.
 - In about half the runs of both builds, one 0.3–0.9 s stall happens in the first half-second of the voyage. It predates M7 and is listed as a known issue.

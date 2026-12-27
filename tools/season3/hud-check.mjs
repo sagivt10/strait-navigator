@@ -537,6 +537,8 @@ async function defeatTests(p) {
 // ?debug=1 (local hosts only) exposes the read-only debug handle; nothing in the run is changed here, so the
 // voyage the server re-sails is exactly the one played.
 const RC = process.env.SN_RC_URL || 'http://localhost:4197/';
+// The graphics players get: the Season 3 look loads these models; the old Season 2 look (localhost without ?look=public) loads neither.
+const newGraphics = p => p.waitFor(`(()=>{const n=performance.getEntriesByType('resource').map(e=>e.name);return /captain-v2-/.test(n)&&/patrol-vessel-v1-/.test(n)})()`, 20000);
 async function rcTests(p) {
   const dir = join(OUT, 'rc'); await mkdir(dir, {recursive: true});
   const ui = () => p.eval(`({panel:!!document.getElementById('s3-panel'),selector:!!document.querySelector('[aria-label="HUD prototype"]'),
@@ -560,6 +562,7 @@ async function rcTests(p) {
   await open('');
   let u = await ui();
   check('RC entry: no prototype panel, no HUD switch, no debug handle, local-test label shown', !u.panel && !u.selector && u.debug === 'undefined' && u.env, JSON.stringify(u));
+  check('RC entry: the new graphics (modelled captain and patrol vessel), as players get them', await newGraphics(p));
   // 2. Phone portrait, touch: Thumb Arc, ranked, zero boost, then a natural loss through the game's own rules.
   await open('?debug=1'); await sleep(600); await p.shot(join(dir, 'rc-390x844-lobby.png'));
   check('RC phone: lobby without prototype panels', !(await ui()).panel && !(await ui()).selector);
@@ -614,6 +617,7 @@ async function keysTests(p) {
     await p.shot(join(dir, `desktop-${w}x${h}-lobby.png`));
     const c = await p.center('start'); for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1});
     await p.waitFor(`globalThis.__snDebug?.state==='playing'`, 20000); await sleep(1200);
+    check(`${w}x${h}: the new graphics, as players get them`, await newGraphics(p));
     let s = await st(); check(`${w}x${h}: Thumb Arc on a desktop, ranked voyage`, s.arc && s.state === 'playing', JSON.stringify(s));
     await p.shot(join(dir, `desktop-${w}x${h}-start.png`));
     // Accelerate while steering, then intercept: movement never drops.
@@ -658,6 +662,21 @@ async function keysTests(p) {
   check('Phone 390x844: approved sizes and positions unchanged, no key badges or key hints', phone.intercept[0] === 58 && phone.intercept[1] === 24 && phone.joystick === 120 && phone.keys === 0 && phone.hint === 'none', JSON.stringify(phone));
   await p.shot(join(dir, 'phone-390x844-playing.png'));
   await p.view(844, 390, {dpr: 2}); await sleep(800); await p.shot(join(dir, 'phone-844x390-playing.png'));
+}
+
+// Desktop frame times on the release entry in the graphics players get: 20 s of sailing per run, measured from 1 s in
+// (the start hitch is reported apart). Run it alone: another browser on the same GPU spoils the numbers.
+async function perfTests(p, runs = 2) {
+  for (let i = 0; i < runs; i++) {
+    await p.view(1440, 900, {dpr: 2}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.goto(`${RC}?debug=1&intro=off`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000);
+    const fresh = await newGraphics(p); await sleep(1500);
+    await p.eval(`(()=>{document.getElementById('start').click();globalThis.__f=[];let last=performance.now();const go=now=>{__f.push([globalThis.__snDebug.state,now-last]);last=now;requestAnimationFrame(go)};requestAnimationFrame(go)})()`);
+    await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000, 20); await p.dbg('(run.invulnerable=60,true)'); await p.key('keyDown', 'ArrowUp'); await sleep(21000); await p.key('keyUp', 'ArrowUp');
+    const r = await p.eval(`(()=>{const a=__f.filter(x=>x[0]==='playing').map(x=>x[1]);let t=0,i=0;while(i<a.length&&t<1000)t+=a[i++];const s=a.slice(i).sort((x,y)=>x-y),q=k=>+s[Math.min(s.length-1,Math.floor(s.length*k))].toFixed(1);
+      return {frames:s.length,median:q(.5),p95:q(.95),p99:q(.99),worst:q(1),startWorst:+Math.max(...a.slice(0,i)).toFixed(1),state:__snDebug.state}})()`);
+    check(`perf run ${i + 1}: desktop 1440x900 at DPR 2, new graphics, p95 <= 20 ms`, fresh && r.p95 <= 20, JSON.stringify(r));
+  }
 }
 
 // Soak (M7 audit): consecutive ranked release voyages in one page. After each voyage: forced GC, then heap, DOM nodes
@@ -736,6 +755,7 @@ try {
   if (MODE === 'defeat') await defeatTests(p);
   if (MODE === 'rc') await rcTests(p);
   if (MODE === 'keys') await keysTests(p);
+  if (MODE === 'perf') await perfTests(p);
   if (MODE === 'soak') await soakTests(p);
   if (MODE === 'domdiff') await domDiff(p);
   if (MODE === 'states') await states(p, {tag: process.env.SN_TAG || 'states', ...(process.env.SN_SIZES ? {sizes: process.env.SN_SIZES.split(',').map(x => x.split('x').map(Number))} : {})});
