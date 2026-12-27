@@ -23,12 +23,13 @@ const FROZEN = {
   'server/api.js': '329aa378a7bde9ff6639c5878a7a514677702ba332d413ae0e5be8e8fd4e0b23',
   'server/api.test.js': 'f4f53346762c265064d6b210d137d0a82a6e686c26cebe8acad72f18bf546541',
   'server/store.js': 'de74fd6563d5be54674e24d5582951a88183a0e9a635200fdfc923c6ad53d88d',
-  'netlify/functions/leaderboard.mjs': 'c39b4af1d823d4738b7881d2b29f9fc6eab2cb4576e214f1599bf3057eb276ee',
+  // Season 3 release (approved 2026-12-27): the deployed function defaults SN_SEASON3 to active. See release-function-tests.mjs.
+  'netlify/functions/leaderboard.mjs': '4e0dabbf8f5c6833fe1c582486ac32d14758d675c00f5b05b83ebc9e5d004f33',
   'supabase/migrations/202611050001_leaderboard.sql': '68d354faa6b7624732d40b5301d26d8ac2013b8c3849b0d191347189f61528ef',
   'supabase/migrations/202611050002_legacy_archive.sql': '4d6b8d26daa6ddc235956364cd096e0b324a5d2fb13e7b7d327446162eb1e640',
 };
 for (const [file, hash] of Object.entries(FROZEN)) assert.equal(await sha(file), hash, `Season 2 file changed: ${file}`);
-pass(`${Object.keys(FROZEN).length} Season 2 rule, replay, backend and test files pinned (byte-identical to bf87418 except the M7 season routing in api.js)`);
+pass(`${Object.keys(FROZEN).length} Season 2 rule, replay, backend and test files pinned (byte-identical to bf87418 except the M7 season routing in api.js and the release default in the Netlify function)`);
 
 // 2. With both features off, the Season 3 module is Season 2, voyage by voyage, and its
 //    recordings verify on Season 2's own replay.

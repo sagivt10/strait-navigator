@@ -11,7 +11,7 @@ Only versions that can be found in this repository are listed. Dates are commit 
 | M4 Season 2 (v21) | `084854e81197e6822491a871769a5d459448f0ec` | 2026-11-27 | `sn-m04-season2-baseline` |
 | M5 Cinematic Evolution | The release commit on top of M4 (see `git log`) | 2026-12-22 | `sn-m05-cinematic`, once released |
 | M6 Season 3 prototype and mobile polish | Local branch `season3-prototype` (not released) | 2026-12-22 to 2026-12-24 | None |
-| M7 Season 3 release candidate | Local branch `season3-m7` (not released) | 2026-12-24 to 2026-12-25 | None; proposed `sn-m07-season3` on release |
+| M7 Season 3 | `main`, from branch `season3-m7` | 2026-12-24 to 2026-12-27 | None; proposed `sn-m07-season3` on release |
 
 ## M0: The Beginning
 
@@ -52,11 +52,11 @@ No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this 
 - Cinematic defeat sequence (the ship sinks, the captain faces the camera with a raised fist, a final archive line), and a mobile victory sequence with the scorecard after the speech.
 - Practice only. Never on the public site.
 
-## M7: Season 3 release candidate (local only, not released)
+## M7: Season 3 (approved for public release 2026-12-27)
 
 - The plain entry runs Season 3 (variant D: mines and stored boost, no starting boost) with the Thumb Arc HUD on phones and desktops alike. Ranked on the new Season 3 board.
 - Desktop keys, by physical key so any keyboard layout works: arrows sail and steer, W intercepts, Space boosts; keys combine, and the equipment buttons show their key.
 - Defeat sound: the final line ends underwater on its trailing word, followed by a single last bubble (an approved mix of two CC0 recordings), then the scorecard. Mute, Skip, restart and backgrounding stop it cleanly.
-- Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and held behind the server switch `SN_SEASON3` (off in production). No database migration.
+- Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and open by default in the deployed function; `SN_SEASON3=off` closes it. Season 2 becomes a read-only archive. No database migration.
 - Prototype panels and review tools stay behind the local review switch. A local test server with an in-memory leaderboard (`tools/season3/rc-server.mjs`) is for private testing only.
 - Checked by the automated suites, browser checks on the Mac and one owner test on an Android phone (2026-12-26).

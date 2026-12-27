@@ -51,15 +51,15 @@ The release changes no backend file, schema or migration. The previous backend w
 
 ## Season 3 (M7 release candidate): additional rollback steps
 
-Prepared on 2026-12-25. **Not released, not pushed.** The Season 3 release changes gameplay and replay, so the "identical on both sides" assumptions above no longer hold. It is built to be switched off without a database step.
+Approved for release on 2026-12-27. The Season 3 release changes gameplay and replay, so the "identical on both sides" assumptions above no longer hold. It is built to be switched off without a database step.
 
 | | Before Season 3 | With Season 3 |
 |---|---|---|
 | Live board | `v21-1`, replay `v21-replay-1` | `v22-1`, replay `v22-replay-1` |
 | Archives | `v20-1` | `v21-1`, `v20-1` |
-| Server switch | `SN_SEASON3` unset | `SN_SEASON3=active` |
+| Server switch | none (Season 2 only) | `active` by default in the function; `SN_SEASON3` in Netlify overrides it |
 
-**Fastest rollback (no redeploy of code needed for the board).** Set `SN_SEASON3=off` in the Netlify environment and trigger a redeploy of the same build, or publish the last Season 2 deploy. With the switch off, the API serves exactly Season 2: `v21-1` is live again, Season 3 tickets are refused, Season 3 entries stay stored and are no longer served.
+**Fastest rollback.** In Netlify, open Deploys and publish the last Season 2 production deploy (commit `88ba14b`): it carries the Season 2 site and function together and needs no setting. To close only the Season 3 ranking, set `SN_SEASON3=off` and redeploy. Either way, the API serves exactly Season 2: `v21-1` is live again, Season 3 tickets are refused, Season 3 entries stay stored and are no longer served.
 
 **Then the client.** Publish the last Season 2 production deploy (it carries the Season 2 client and function together), or revert the Season 3 release commit as described above. A Season 3 page left open in a player's browser asks for `?season=v22` tickets; with the switch off it gets 409 `season` and plays practice voyages, with no error. Season 3 replays waiting in an outbox are refused (410 or 409) and dropped, as for any expired ticket.
 

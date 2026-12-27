@@ -1,6 +1,6 @@
 # Season 3 prototype: status and next-milestone requirements
 
-Status as of 2026-12-26 (M7 release candidate, see the last section). Branch `season3-m7`, from `season3-prototype` (`c7a9284`). Local only: not pushed, not deployed, Season 3 board inactive in production.
+Status as of 2026-12-27: approved for public release from `main` (see the last section and `docs/RELEASE_HISTORY.md`). Branch `season3-m7`, from `season3-prototype` (`c7a9284`).
 
 Until M7: branch `season3-prototype`, based on the M5 candidate `bf87418`, with the released M5 (`88ba14b`, tag `sn-m05-cinematic`) merged in. Local only: not pushed, not deployed. M6 recovery point: local branch `season3-m6-base` (`9dfb77a`).
 
