@@ -25,14 +25,16 @@ export function liveScoreMarkup(run, {state = 'practice', board, entry, message,
     pending:'Connection interrupted. This voyage is waiting to be saved.',
     rejected:'This voyage could not be ranked.',
   }[state] || 'Leaderboard unavailable.';
+  // Season 3 keeps the Season 2 score formula; only the season's name changes (a mine hit is an ordinary hit).
+  const season = run?.season3?.mines || run?.season3?.storedBoost ? 'Season 3' : 'Season 2';
   let base = scoreMarkup(verifiedRun?{...verifiedRun,playerName:run.playerName}:run);
   base = base.slice(0, base.indexOf('<section class="demo-board"'))
     .replace(' · PROVISIONAL SCORE', ' · VOYAGE SCORE')
     .replace('<div class="score-total">', `<p class="voyage-captain">${esc(sanitizeCaptainName(run.playerName))}</p><div class="score-total">`)
     .replace('Every point accounted for. Nothing submitted.', esc(message || status))
-    .replace('Draft rules', 'Season 2 rules')
+    .replace('Draft rules', `${season} rules`)
     .replace('How this mock score works', 'How the score works')
-    .replace('These are proposed rules, not a final competitive system.', 'Ranked voyages use these Season 2 rules. Each completed ranked voyage is a separate entry.')
+    .replace('These are proposed rules, not a final competitive system.', `Ranked voyages use these ${season} rules. Each completed ranked voyage is a separate entry.`)
     .replace('award no direct points in this mock', 'award no direct points');
   if(state==='practice'&&!board&&!message)return base+`<p class="demo-badge">PRACTICE</p></div>`;
   return `${base}<section class="demo-board live-board" aria-labelledby="leaderboard-title"><div class="section-heading"><h3 id="leaderboard-title">The captain’s club</h3><span class="demo-badge">${state === 'saved' ? 'LIVE' : esc(state.toUpperCase())}</span></div><p class="board-disclaimer">${esc(message || status)}</p>${board ? leaderboardMarkup({...board, current:entry}) : '<p class="board-disclaimer">The real table appears when the ranking service responds. No sample rivals are shown.</p>'}${state === 'pending' ? '<button class="rank-retry" type="button">Retry saving voyage</button>' : ''}<div class="board-footnote">No account required. Nicknames are not verified identities. <a href="leaderboard.html">Full leaderboard</a> · <a href="privacy.html">Ranking privacy</a></div></section></div>`;

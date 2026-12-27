@@ -33,6 +33,24 @@ for (const path of ['dist/models/captain-v2-2k.glb', 'dist/models/captain-v2-mob
   holder.position.x = .3; holder.rotation.y = 1; figure.update(1 / 60, {}); assert(Math.abs(figure.floor.position.x - .3 * .84) < 1e-9 && figure.floor.rotation.y === 1, 'his shadow goes with him'); figure.update(1 / 60, {});
   // Pause freezes him; reset gives back the file's pose.
   const still = figure.bones.Head.quaternion.toArray(); step(.5, 'paused'); assert.deepEqual(figure.bones.Head.quaternion.toArray(), still); figure.reset(); box = bounds(figure.mesh, figure.root); assert(box.max.x > .5, 'arms out again');
+  // Defeat scene (review voyages): the game lifts the right arm; the figure holds it up, faces forward and closes both hands.
+  assert.equal(figure.fingers, 30, 'every finger and thumb joint of both hands');
+  holder.rotation.set(0, 0, 0); holder.position.x = 0; figure.update(1 / 60, {}); figure.root.updateWorldMatrix(true, true);
+  const palmSide = side => { const across = world(`${side}HandIndex1`).sub(world(`${side}HandPinky1`)), along = world(`${side}HandMiddle1`).sub(world(`${side}Hand`)), n = new THREE.Vector3().crossVectors(across, along).normalize(); return n.dot(world(`${side}HandThumb2`).sub(world(`${side}Hand`))) < 0 ? n.negate() : n; };
+  const open = {}; for (const side of ['Left', 'Right']) for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) open[side + f] = world(`${side}Hand${f}4`).distanceTo(world(`${side}Hand`));
+  figure.pose.raise = figure.pose.fist = 1;
+  for (let i = 0; i < 40; i++) { arms[1].rotation.set(-.15, 0, 2.7); figure.update(1 / 60, {state: 'lost'}); }
+  figure.root.updateWorldMatrix(true, true);
+  for (const side of ['Left', 'Right']) for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) {
+    const tip = world(`${side}Hand${f}4`), shut = tip.distanceTo(world(`${side}Hand`)) / open[side + f];
+    assert(shut < .75, `${side} ${f} closes (${shut.toFixed(2)} of open)`);
+  }
+  for (const side of ['Left', 'Right']) { figure.root.updateWorldMatrix(true, true); const p = palmSide(side), tip = world(`${side}HandMiddle4`).sub(world(`${side}HandMiddle1`)); assert(tip.dot(p) > 0, `${side} fingers curl into the palm, not back`); }
+  assert(world('RightHand').y > world('Head').y + .2 && world('RightForeArm').y > world('RightArm').y, `right arm up: hand ${world('RightHand').y.toFixed(2)} m, head ${world('Head').y.toFixed(2)} m`);
+  assert(world('LeftHand').y < world('LeftForeArm').y, 'left arm stays down');
+  figure.reset(); figure.update(1 / 60, {}); figure.root.updateWorldMatrix(true, true);
+  assert(world('RightHandMiddle4').distanceTo(world('RightHand')) / open.RightMiddle > .95, 'reset opens the hands');
+  assert(figure.pose.raise === 0 && figure.pose.fist === 0, 'reset clears the pose');
 }
 await assert.rejects(async () => createCaptainFigure(THREE, await load('dist/models/captain-v2-2k.glb', 'mixamorig:LeftForeArm'), rig()), /LeftForeArm/);
 

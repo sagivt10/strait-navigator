@@ -1,9 +1,9 @@
-import {LeaderboardClient} from './leaderboard-client.js?v=21';
+import {Season3LeaderboardClient, SEASON_BOARDS} from './season3-leaderboard-client.js';
 import {leaderboardMarkup} from './live-score-view.js?v=21';
 import {loadLastVoyage} from './voyage-history.js?v=21';
-const client = new LeaderboardClient();
-const archive=new URLSearchParams(location.search).get('season')==='v20';
-document.getElementById('season-title').textContent=archive?'Season 1 · archive':'Season 2 · live leaderboard';
+const client = new Season3LeaderboardClient();
+const asked=new URLSearchParams(location.search).get('season'), season=Object.hasOwn(SEASON_BOARDS,asked)?asked:'v22';
+document.getElementById('season-title').textContent=season==='v22'?'Season 3 · live leaderboard':SEASON_BOARDS[season];
 const $ = id => document.getElementById(id);
 async function refresh() {
   $('refresh').disabled = true;
@@ -15,7 +15,7 @@ async function refresh() {
   });
   await recover;
   try {
-    const board = await client.board({archive});
+    const board = await client.board({season});
     const last = loadLastVoyage();
     const current = board.entries.find(entry => entry.id === last?.entry.id);
     $('board').innerHTML = leaderboardMarkup({...board, current, limit:100});

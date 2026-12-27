@@ -16,7 +16,7 @@ export function loadLastVoyage(storage = browserStorage()) {
   try { return receipt(JSON.parse(storage?.getItem(LAST_VOYAGE_KEY) || 'null')); } catch { return null; }
 }
 export function rememberVoyage(result, storage = browserStorage()) {
-  const scoreRows=result?.entry?.version==='v21-1'&&result?.verifiedRun?scoreRun(result.verifiedRun).rows:null;
+  const scoreRows=['v21-1','v22-1'].includes(result?.entry?.version)&&result?.verifiedRun?scoreRun(result.verifiedRun).rows:null;
   const next = receipt({entry:result?.entry, total:result?.board?.total,scoreRows});
   if (!next) return null;
   // A delayed retry of an older voyage must not replace a newer receipt.
