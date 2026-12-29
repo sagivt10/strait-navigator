@@ -43,7 +43,7 @@ if (lan && !(isPrivateIPv4(lan) || isLoopback(lan))) { console.error('--host mus
 const store = createMemoryStore({log: line => console.log(`[leaderboard] ${line}`)});
 const api = createApi({store, env: {LEADERBOARD_RATE_SALT: randomBytes(32).toString('hex'), SN_SEASON3: mode}});
 
-const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.glb': 'model/gltf-binary', '.pmz': 'application/octet-stream', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain', '.ico': 'image/x-icon'};
 const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob:"};

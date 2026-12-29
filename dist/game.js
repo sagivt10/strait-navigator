@@ -7,7 +7,7 @@ import {SCORING_RULES} from './scoring.js?v=21';
 import {animateLeaderboardEntry} from './score-entry.js';
 import {loadCaptainName,saveCaptainName} from './captain-name.js';
 import * as THREE from './vendor/three.module.js';
-import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {PackedLoader as GLTFLoader} from './model-pack.js';
 import {createOcean} from './ocean.js';
 import {createAtmosphere} from './atmosphere.js';
 import {installCoastline} from './coastline.js';
