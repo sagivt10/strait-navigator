@@ -14,7 +14,7 @@ Updated 2026-12-29 for the M8 release candidate (presentation and entry screen).
 
 ## Rolling back M8
 
-M8 changes the page only: endings, entry screen, wording. Rules, scoring, replay format, server, database and hosting settings are the same as in `eef2392`. So a rollback needs no database step and no setting, and no score or open voyage is affected in either direction.
+M8 with the mine fix issues `v22-replay-2` on the same board. Publish client and function together. The updated service still processes existing `v22-replay-1` tickets with the previous rules. An older page needs a reload to obtain new ranked tickets. Rolling back to `eef2392` preserves stored scores but its function cannot process pending `v22-replay-2` submissions. Allow active voyages to finish before a planned rollback. No database change.
 
 **Fastest: Netlify.**
 

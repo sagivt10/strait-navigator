@@ -39,6 +39,13 @@ async function bodyJSON(request) {
 export function createApi({ store, env = process.env, now = () => Date.now(), replay = replayRun } = {}) {
   const mode = season3Mode(env);
   const seasons = { [BOARD_VERSION]: { replayVersion: REPLAY_VERSION, replay }, ...(mode === 'off' ? {} : { [SEASON3_BOARD_VERSION]: { replayVersion: Season3.REPLAY_VERSION, replay: Season3.replayRun, season3: true } }) };
+  // A previous replay is valid only for a ticket the server issued under those rules.
+  const acceptsVersion = challenge => {
+    if (!Object.hasOwn(seasons, challenge.board_version)) return false;
+    const season = seasons[challenge.board_version];
+    return challenge.version === season.replayVersion ||
+      (season.season3 && challenge.version === Season3.PREVIOUS_REPLAY_VERSION);
+  };
   const boards = { v20: ARCHIVED_BOARD_VERSION, v21: BOARD_VERSION, ...(mode === 'off' ? {} : { v22: SEASON3_BOARD_VERSION }) };
   const liveBoard = mode === 'active' ? SEASON3_BOARD_VERSION : BOARD_VERSION;
   // Which board a new ticket is for: the season the client asks for, if that season is issuing tickets.
@@ -78,7 +85,7 @@ export function createApi({ store, env = process.env, now = () => Date.now(), re
             const challenge = await db.get(submitMatch[1]);
             if (!challenge) outcome = fail(404, 'missing', errors.missing[1]);
             else if (!safeEqual(challenge.token_hash, hash(data.token))) outcome = fail(403, 'token', errors.token[1]);
-            else if (!Object.hasOwn(seasons, challenge.board_version) || challenge.version !== seasons[challenge.board_version].replayVersion || data.replay.version !== challenge.version) outcome = fail(409, 'version', errors.version[1]);
+            else if (!acceptsVersion(challenge) || data.replay.version !== challenge.version) outcome = fail(409, 'version', errors.version[1]);
             else {
               const season = seasons[challenge.board_version];
               const name = sanitizeCaptainName(data.name);

@@ -1,6 +1,6 @@
 import {LeaderboardClient} from './leaderboard-client.js?v=21';
 import {REPLAY_VERSION as SEASON2_REPLAY_VERSION} from './replay.js?v=21';
-import {REPLAY_VERSION, BOARD_VERSION} from './season3-replay.js';
+import {REPLAY_VERSION, PREVIOUS_REPLAY_VERSION, BOARD_VERSION} from './season3-replay.js';
 
 /** Boards the game can show: the live Season 3 board and the two archives. */
 export const SEASON_BOARDS = Object.freeze({v22: 'Season 3', v21: 'Season 2 · archive', v20: 'Season 1 · archive'});
@@ -14,7 +14,7 @@ export class Season3LeaderboardClient extends LeaderboardClient {
     try {
       for (const item of await this.outbox.list()) {
         const version = item?.body?.replay?.version;
-        if (!item?.challenge?.id || !item?.body?.token || ![REPLAY_VERSION, SEASON2_REPLAY_VERSION].includes(version)) continue;
+        if (!item?.challenge?.id || !item?.body?.token || ![REPLAY_VERSION, PREVIOUS_REPLAY_VERSION, SEASON2_REPLAY_VERSION].includes(version)) continue;
         item.persisted = true; this.pending.set(item.challenge.id, item);
       }
     } catch { /* Storage failures must never block starting or sending a run. */ }

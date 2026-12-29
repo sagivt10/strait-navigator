@@ -20,7 +20,8 @@ const FROZEN = {
   'dist/replay-outbox.js': '259c1ace8cc88e5d2abc096710d44dd7c55dcff4890a0d1d0398a3ababdd5f75',
   // M7 (authorized): api.js routes each ticket to its own season's rules. Its Season 2 path is still proven by the
   // unchanged Season 2 server tests (pinned below) and by season3-backend-tests.mjs with Season 3 off.
-  'server/api.js': '329aa378a7bde9ff6639c5878a7a514677702ba332d413ae0e5be8e8fd4e0b23',
+  // M8 mine update: accept v22-replay-1 only on previously issued tickets. New tickets use v22-replay-2.
+  'server/api.js': 'f66b5f550471f11c3dcb9a66b5d8d249dae08e9165af56bd51f3fba6d3773ae6',
   'server/api.test.js': 'f4f53346762c265064d6b210d137d0a82a6e686c26cebe8acad72f18bf546541',
   'server/store.js': 'de74fd6563d5be54674e24d5582951a88183a0e9a635200fdfc923c6ad53d88d',
   // Season 3 release (approved 2026-12-27): the deployed function defaults SN_SEASON3 to active. See release-function-tests.mjs.
@@ -29,7 +30,7 @@ const FROZEN = {
   'supabase/migrations/202611050002_legacy_archive.sql': '4d6b8d26daa6ddc235956364cd096e0b324a5d2fb13e7b7d327446162eb1e640',
 };
 for (const [file, hash] of Object.entries(FROZEN)) assert.equal(await sha(file), hash, `Season 2 file changed: ${file}`);
-pass(`${Object.keys(FROZEN).length} Season 2 rule, replay, backend and test files pinned (byte-identical to bf87418 except the M7 season routing in api.js and the release default in the Netlify function)`);
+pass(`${Object.keys(FROZEN).length} Season 2 rule, replay, backend and test files pinned (byte-identical to bf87418 except the M7 season and M8 mine replay routing in api.js and the release default in the Netlify function)`);
 
 // 2. With both features off, the Season 3 module is Season 2, voyage by voyage, and its
 //    recordings verify on Season 2's own replay.
@@ -63,9 +64,19 @@ const mineRun = (x, z, h, s) => { const r = at({mines: true}, x, z, h, s); r.min
   // Lingering on the spot: the detonated mine is gone, so no second hit after the invulnerability.
   for (let i = 0; i < 200; i++) S3.stepRun(centre, {throttle: 0, steer: 0}, .05);
   assert.equal(centre.minesHit, 1); assert.equal(centre.minesTriggered, 1); assert.equal(centre.health, S2.MAX_HEALTH - 1);
-  // Contact during invulnerability detonates the mine at no cost.
+  // An earlier hit does not protect against a fresh mine. The normal cooldown restarts.
   const shielded = mineRun(0, -100); shielded.invulnerable = 2; S3.stepRun(shielded, {throttle: 0, steer: 0}, 1e-3);
-  assert.equal(shielded.minesTriggered, 1); assert.equal(shielded.minesHit, 0); assert.equal(shielded.health, S2.MAX_HEALTH); assert.equal(shielded.mines[0].detonated, true);
+  assert.equal(shielded.minesTriggered, 1); assert.equal(shielded.minesHit, 1); assert.equal(shielded.health, S2.MAX_HEALTH - 1); assert.equal(shielded.invulnerable, 3.5); assert.equal(shielded.mines[0].detonated, true);
+  // Two distinct mines on successive frames can sink the ship even within 3.5s.
+  for (const fps of [20, 30, 60, 120]) {
+    const r = mineRun(0, -100);
+    S3.stepRun(r, {}, 1 / fps);
+    r.mines.push({...r.mines[0], id: 2, z: -120, detonated: false});
+    r.z = -120;
+    S3.stepRun(r, {}, 1 / fps);
+    assert.deepEqual([r.state, r.health, r.hits, r.minesHit, r.lastHit], ['lost', 0, 2, 2, 'mine']);
+    assert.equal(r.lastMineContact.id, 2);
+  }
   // A missile hit and a mine in the same step cost one hull point: the mine finds the hull invulnerable.
   const both = mineRun(0, -100); both.missiles = [{id: 1, zoneIndex: 0, start: 0, impactAt: .001, x: 0, z: -100, radius: 10, resolved: false, fromX: 0, fromZ: 0}];
   S3.stepRun(both, {throttle: 0, steer: 0}, .01); assert.equal(both.hits, 1); assert.equal(both.lastHit, 'missile'); assert.equal(both.minesTriggered, 1); assert.equal(both.minesHit, 0);

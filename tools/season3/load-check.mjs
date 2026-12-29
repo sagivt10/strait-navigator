@@ -41,7 +41,7 @@ if (process.argv[2] === 'serve') {
     console.log(`${String(level).padStart(3)} at once: ${(n / took).toFixed(0)} requests/s | p50/p95 ms: board ${pick(lat.board, .5)}/${pick(lat.board, .95)}, ticket ${pick(lat.ticket, .5)}/${pick(lat.ticket, .95)}, submit ${pick(lat.submit, .5)}/${pick(lat.submit, .95)} (${lat.submit.length}) | errors ${JSON.stringify(errors)} | server CPU ${((after.cpu - before.cpu) / took / 10).toFixed(0)}%, memory ${(after.peak / 1e6).toFixed(0)} MB`);
   }
   // The largest replay the service accepts (100,000 events, 600 s of sailing): how long one of them keeps the server busy.
-  const {MAX_REPLAY_EVENTS} = await import('../../dist/replay.js'), {replayRun} = await import('../../dist/season3-replay.js'), big = {version: 'v22-replay-1', events: Array.from({length: MAX_REPLAY_EVENTS}, () => [.0059, 0, 0])}, b0 = performance.now(); let verdict = 'accepted'; try { replayRun(1, big); } catch (e) { verdict = `refused (${e.message})`; }
+  const {MAX_REPLAY_EVENTS} = await import('../../dist/replay.js'), {replayRun} = await import('../../dist/season3-replay.js'), big = {version: 'v22-replay-2', events: Array.from({length: MAX_REPLAY_EVENTS}, () => [.0059, 0, 0])}, b0 = performance.now(); let verdict = 'accepted'; try { replayRun(1, big); } catch (e) { verdict = `refused (${e.message})`; }
   console.log(`largest allowed replay (${(JSON.stringify(big).length / 1024).toFixed(0)} KB): ${(performance.now() - b0).toFixed(0)} ms of server work, ${verdict}`);
   const state = await ask({report: 1}), board = JSON.parse((await call('GET', '/api/leaderboard', 'last')).body);
   const sorted = board.entries.every((e, i, a) => e.rank === i + 1 && (!i || a[i - 1].score >= e.score)), ids = new Set(board.entries.map(e => e.id)).size;

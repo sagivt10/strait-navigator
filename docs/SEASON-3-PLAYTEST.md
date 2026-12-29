@@ -102,7 +102,7 @@ Recommended: **a separate Netlify site and a separate Supabase project**, both o
 1. Sagiv creates a new Supabase project for the preview (never the production project) and applies `supabase/migrations/202611050001_leaderboard.sql`, then runs `supabase/smoke.sql`. Same schema; no migration is needed for Season 3.
 2. Sagiv creates a new Netlify site from the `season3-m7` branch (manual deploys only, no automatic publishing from `main`), with server-only environment variables: the preview project's `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, a new random `LEADERBOARD_RATE_SALT`, and `SN_SEASON3=active`.
 3. Optional privacy: Netlify site password protection (a paid feature on some plans; skip if it costs anything), or simply an unlisted URL shared only with the invited players.
-4. Checks after the preview deploy: `/api/leaderboard` returns `v22-1`; `POST /api/runs?season=v22` returns a `v22-replay-1` ticket; one real voyage by Sagiv shows "Replay verified"; production `straitnavigator.com` still returns `v21-1`.
+4. Checks after the preview deploy: `/api/leaderboard` returns `v22-1`; `POST /api/runs?season=v22` returns a `v22-replay-2` ticket; one real voyage by Sagiv shows "Replay verified"; production `straitnavigator.com` still returns `v21-1`.
 5. After the playtest: export the questionnaire answers, then delete the preview site and pause or delete the preview Supabase project. Nothing from the preview moves to production.
 
 Not recommended: a Netlify deploy preview on the production site (it would share production environment variables unless they are scoped away), or `SN_SEASON3=preview` in production (it would open Season 3 tickets on the production database before release approval).
