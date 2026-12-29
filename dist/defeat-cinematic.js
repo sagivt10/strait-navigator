@@ -246,7 +246,7 @@ export function createDefeatCinematic(THREE, {scene, ship, document, waterAt = n
   }
 
   return {start, update, applyShip, shot, skip, reset,
-    get running() { return running; }, get holding() { return holding; }, get active() { return !!info; }, get time() { return t; },
+    get running() { return running; }, get holding() { return holding; }, get active() { return !!info; }, get side() { return info?.side || 1; }, get heading() { return info?.heading || 0; }, get time() { return t; },
     get state() { return {running, t: +t.toFixed(3), phase: info ? defeatPhase(t) : 'none', quote: quoteState, plays, skipped, revealed, depth: +depth.toFixed(2), events: events.slice(), shipHidden: hidShip, rings: rings.filter(r => r.mesh.visible).length, subtitle: sub.classList.contains('show') ? sub.textContent : '',
       wallSeconds: info ? +((performance.now() - startedAt) / 1000).toFixed(3) : 0}; }};
 }

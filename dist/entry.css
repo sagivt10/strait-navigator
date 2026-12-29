@@ -1,0 +1,56 @@
+/* Entry screen: the live sea is the picture; one name, one button, two quiet links. Interface only. */
+#overlay.entry{display:block;padding:0;overflow:auto;overscroll-behavior:contain;backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:linear-gradient(180deg,#041821b3 0,#04182126 26%,#04182100 42%,#041821a6 62%,#041821f2 100%)}
+#overlay.entry.hidden{display:none}
+body.entry-open :is(header,#hud,#controls,#reading,#toast,#captain-bubble,.credits-link,#arc-bar,#arc-map,#arc-equip,#arc-notes){visibility:hidden!important}
+.entry-layout{position:relative;min-height:100%;display:flex}
+.entry-card{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:24px;width:100%;max-width:480px;margin:0 auto;text-align:left;
+  padding:calc(max(26px,env(safe-area-inset-top)) + 3vh) max(22px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));touch-action:pan-y}
+.entry-title{text-align:center;color:#f7f4ea;text-shadow:0 1px 24px #001018c0,0 0 3px #00101880}
+.entry-title h1{margin:0;font:300 clamp(25px,7.4vw,34px)/1.15 "Avenir Next","Segoe UI",system-ui,sans-serif;letter-spacing:.17em;text-indent:.17em}
+.entry-title p{margin:12px 0 0;font:400 17px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;letter-spacing:.02em}
+.entry-form{display:grid;gap:12px}
+.entry-form>*{margin:0}
+.entry .captain-name-row{margin:0}.entry .captain-name-row.hidden{display:none}
+.entry .captain-name-row label{display:block;margin:0 0 8px;font-size:14px;color:#eef4e6}
+.entry .captain-name-row input{min-height:52px;font-size:17px;border-radius:10px;border-color:#c8ee9b70;background:#04161fd9;color:#f0f7e2}
+.entry .captain-name-row small{margin-top:8px;font-size:12px;line-height:1.45;color:#c6d8d6}.entry .captain-name-row small a{color:#d6f3b0}
+.entry #recovery-status:empty{display:none}.entry #recovery-status{font-size:13px;line-height:1.5;color:#ffd9a8}
+.entry .primary{min-height:58px;border-radius:10px;font-size:17px;letter-spacing:.09em;text-transform:uppercase}
+.entry .primary:disabled{opacity:.72;cursor:progress;letter-spacing:.03em;text-transform:none}
+.entry-tip{font-size:14px;line-height:1.5;color:#e6efe9;text-align:center}.entry-tip b{font-weight:600;color:#fff}
+.entry-secondary button{scroll-margin-top:max(12px,env(safe-area-inset-top))}
+.entry-secondary{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.entry-secondary button{min-height:48px;border:1px solid #d9f1eb52;border-radius:10px;background:#071f2ba6;color:#eaf3ee;font-size:15px}
+.entry-secondary button:hover{background:#17414f}.entry-secondary button[aria-expanded=true]{border-color:#c8ee9b;color:#d9f5b6}
+.entry .intro-how{margin:0;color:#dbe7e3}.entry .intro-how:not([open]),.entry .intro-how summary{display:none}
+.entry-steps{list-style:none;margin:0;padding:16px;display:grid;gap:12px;border-radius:12px;background:#04161fe6;font-size:14px;line-height:1.5}
+.entry-steps strong{display:block;font-weight:600;color:#d3f0ab}
+.entry-rules{margin:10px 2px 0;font-size:12px;line-height:1.5;color:#b7cac9}
+#overlay #shake-choice{min-height:44px!important;font-size:14px!important;color:#d6e6e0!important}
+.entry .intro-footer{font-size:11px;line-height:1.6;text-align:center;color:#b4c7c7;letter-spacing:.02em}
+.for-touch{display:none}
+@media(pointer:coarse){.for-touch{display:inline}.for-keys{display:none}}
+/* Opened from the ? button during a voyage: a plain help card over the paused sea. */
+#overlay.entry.help-card{background:#041821c9;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#overlay.entry.help-card :is(.entry-title,.entry-secondary,.entry-tip,.intro-footer){display:none}
+#overlay.entry.help-card .entry-card{justify-content:center}#overlay.entry.help-card .intro-how{order:-1}
+/* The leaderboard: a sheet over the entry screen on a phone, a panel beside it on a wide screen. */
+.entry-board[hidden]{display:none}.entry-board-actions{display:flex;gap:6px}
+#overlay .entry-board{position:fixed;z-index:2;inset:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));overflow:auto;padding:20px;background:#071e2a}
+#overlay .entry-board :is(.lobby-board-kicker){font-size:11px}#overlay .entry-board :is(.lobby-board-scope,.lobby-board-status,.lobby-board-header p,.leader-row small){font-size:12px}#overlay .entry-board :is(button,.lobby-last-voyage,.lobby-last-voyage span,.lobby-board-footer){font-size:13px}#overlay .entry-board :is(.leader-row,.leader-row strong){font-size:14px}
+#overlay .entry-board .lobby-board-rows{max-height:none}
+@media(min-width:900px),(orientation:landscape) and (min-width:600px){
+  #overlay.entry{background:linear-gradient(90deg,#041821eb 0,#041821c4 30%,#04182138 58%,#04182100 78%)}
+  .entry-card{margin:0;max-width:none;flex:0 0 min(440px,50vw);box-sizing:content-box;justify-content:center;gap:34px;padding:28px 24px 28px max(clamp(28px,6vw,104px),env(safe-area-inset-left))}
+  .entry-title,.entry-tip,.entry .intro-footer{text-align:left}.entry-title h1{text-indent:0;font-size:clamp(25px,2.7vw,40px);white-space:nowrap}.entry-title p{font-size:clamp(16px,1.4vw,20px)}
+  #overlay .entry-board{inset:24px max(24px,env(safe-area-inset-right)) 24px auto;width:min(460px,44vw)}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .entry-card{gap:12px;padding-top:12px;padding-bottom:10px}.entry-form{gap:8px}.entry-title h1{font-size:22px}.entry-title p{margin-top:4px;font-size:14px}
+  .entry .captain-name-row{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:12px}.entry .captain-name-row label{margin:0}.entry .captain-name-row small{grid-column:1/-1;margin-top:6px}
+  .entry .captain-name-row input{min-height:44px;padding-block:8px}.entry .primary{min-height:50px}.entry-secondary button{min-height:44px}.entry-tip{font-size:13px}
+  #overlay .entry-board{inset:10px max(10px,env(safe-area-inset-right)) 10px auto}
+}
+@media(prefers-reduced-motion:reduce){.entry *{scroll-behavior:auto!important}}
+.boot-status{margin:0;font-size:13px;color:#dbe7df;text-align:center}.boot-status[hidden]{display:none}.boot-status button{min-height:44px;padding:0 10px;border:0;background:none;color:var(--lime);font:inherit;text-decoration:underline;cursor:pointer}

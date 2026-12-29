@@ -11,7 +11,8 @@ Only versions that can be found in this repository are listed. Dates are commit 
 | M4 Season 2 (v21) | `084854e81197e6822491a871769a5d459448f0ec` | 2026-11-27 | `sn-m04-season2-baseline` |
 | M5 Cinematic Evolution | The release commit on top of M4 (see `git log`) | 2026-12-22 | `sn-m05-cinematic`, once released |
 | M6 Season 3 prototype and mobile polish | Local branch `season3-prototype` (not released) | 2026-12-22 to 2026-12-24 | None |
-| M7 Season 3 | `main`, from branch `season3-m7` | 2026-12-24 to 2026-12-27 | None; proposed `sn-m07-season3` on release |
+| M7 Season 3 | `eef2392` on `main`, from branch `season3-m7` | 2026-12-24 to 2026-12-27 | None; proposed `sn-m07-season3` |
+| M8 Presentation and entry screen | Local branch `m8-presentation` (release candidate, not released) | 2026-12-29 | None |
 
 ## M0: The Beginning
 
@@ -60,3 +61,11 @@ No commit between `3d0a1ab` (2D) and `47e0239` (v20, already 3D) exists in this 
 - Backend: board `v22-1` and replay `v22-replay-1` beside Season 2, routed by each ticket's own version and open by default in the deployed function; `SN_SEASON3=off` closes it. Season 2 becomes a read-only archive. No database migration.
 - Prototype panels and review tools stay behind the local review switch. A local test server with an in-memory leaderboard (`tools/season3/rc-server.mjs`) is for private testing only.
 - Checked by the automated suites, browser checks on the Mac and one owner test on an Android phone (2026-12-26).
+
+## M8: Presentation and entry screen (release candidate, not released)
+
+- Defeat: the impact stays on the gameplay camera, then a close three-quarter view holds the captain's face and the waterline through the last line, then the empty water as before. Timing, sound and Skip unchanged. With "reduce motion" on, the earlier wide view stays.
+- Victory: the captain's whole figure, close, clear of the score card, with both hands closed through the dance. Hands open again on restart.
+- Entry screen: the live sea behind a title, one name, Start voyage, How to play and Leaderboard. A first visit shows one line of controls for the device in use. The leaderboard loads when it is opened.
+- Privacy page: names boosts and drops an old version number.
+- No change to rules, scoring, replay, boards, server, database or hosting settings. No new assets.

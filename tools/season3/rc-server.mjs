@@ -43,7 +43,7 @@ if (lan && !(isPrivateIPv4(lan) || isLoopback(lan))) { console.error('--host mus
 const store = createMemoryStore({log: line => console.log(`[leaderboard] ${line}`)});
 const api = createApi({store, env: {LEADERBOARD_RATE_SALT: randomBytes(32).toString('hex'), SN_SEASON3: mode}});
 
-const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.glb': 'model/gltf-binary', '.pmz': 'application/octet-stream', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain', '.ico': 'image/x-icon'};
 const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob:"};
@@ -52,7 +52,7 @@ const deny = (res, status, why) => send(res, status, 'text/plain; charset=utf-8'
 
 const HOP = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'expect']);
 // The served lobby says plainly that this is the local test environment; the file on disk is unchanged.
-const BADGE = '<div id="rc-env" role="note" style="position:fixed;left:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:70;padding:4px 8px;border-radius:6px;background:#3d0f2bdd;border:1px solid #ff9bd1;color:#ffe3f2;font:11px/1.3 system-ui,sans-serif;pointer-events:none">LOCAL TEST · Season 3 release candidate · test leaderboard, not public</div><style>body.s3-playing:not(.sn-over) #rc-env{display:none}</style>';
+const BADGE = '<div id="rc-env" role="note" style="position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;top:max(4px,env(safe-area-inset-top));z-index:70;padding:4px 8px;border-radius:6px;background:#3d0f2bdd;border:1px solid #ff9bd1;color:#ffe3f2;font:11px/1.3 system-ui,sans-serif;pointer-events:none">LOCAL TEST · Season 3 release candidate · not public</div><style>body.s3-playing:not(.sn-over) #rc-env{display:none}</style>';
 async function readBody(req, limit = 4 * 1024 * 1024 + 1) {
   const chunks = []; let n = 0;
   for await (const chunk of req) { n += chunk.length; if (n > limit) break; chunks.push(chunk); }

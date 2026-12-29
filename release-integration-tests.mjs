@@ -45,7 +45,7 @@ assert.equal(g().state,'lost');assert.equal(queued.length,1);
 assert(g().defeatFx?.running||g().defeatFx?.state?.running,'the defeat cinematic runs on a ranked release voyage');assert(el('result').classList.contains('hidden'),'scorecard waits for the cinematic');
 for(let i=0;i<70&&el('result').classList.contains('hidden');i++)advance(.1);
 assert(!el('result').classList.contains('hidden'),'scorecard after the cinematic');assert.equal(el('again').firstChild.nodeValue,'Try again ');
-const replay=queued[0].body.replay;assert.equal(replay.version,'v22-replay-1');
+const replay=queued[0].body.replay;assert.equal(replay.version,'v22-replay-2');
 const verified=replayRun(challenge.seed,replay);assert.equal(verified.run.state,'lost');assert.deepEqual(scoreRun(g().run),verified.result);
 console.log(`PASS: natural loss (${g().run.lastHit}), defeat cinematic before the scorecard, Try again, v22 replay re-sails to the same score (${verified.result.total}).`);
 

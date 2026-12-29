@@ -14,11 +14,11 @@ const pass = name => console.log(`PASS: ${name}`);
 const clone = v => JSON.parse(JSON.stringify(v));
 
 // 1. Versions.
-assert.equal(R3.REPLAY_VERSION, 'v22-replay-1'); assert.equal(R3.BOARD_VERSION, 'v22-1'); assert.equal(SEASON3_BOARD_VERSION, 'v22-1');
+assert.equal(R3.REPLAY_VERSION, 'v22-replay-2'); assert.equal(R3.BOARD_VERSION, 'v22-1'); assert.equal(SEASON3_BOARD_VERSION, 'v22-1');
 assert.equal(R2.REPLAY_VERSION, 'v21-replay-1'); assert.equal(BOARD_VERSION, 'v21-1');
 assert.deepEqual(R3.SEASON3_RULES, {mines: true, storedBoost: true, startBoostCharges: 0});
 for (const [v, m] of [[undefined, 'off'], ['', 'off'], ['on', 'off'], ['ACTIVE', 'off'], ['preview', 'preview'], ['active', 'active']]) assert.equal(season3Mode({SN_SEASON3: v}), m);
-pass('versions: Season 3 v22-1 / v22-replay-1, Season 2 v21-1 / v21-replay-1; the server switch is off unless set exactly');
+pass('versions: Season 3 v22-1 / v22-replay-2, Season 2 v21-1 / v21-replay-1; the server switch is off unless set exactly');
 
 // 2. Deterministic Season 3 replay: recorded voyages (mines, boosts, interceptions) reproduce exactly and score identically.
 const recorded = [];
@@ -103,6 +103,60 @@ const submit = (h, c, replay, extra = {}) => h.call(`/api/runs/${c.id}/submit`, 
 function lostS2(seed) { const run = S2.createRun({supportSeed: seed}), events = []; for (let i = 0; i < 12000 && !['lost', 'won'].includes(run.state); i++) { events.push([.05, 1, 0]); S2.stepRun(run, {throttle: 1, steer: 0}, .05); } return {version: R2.REPLAY_VERSION, events}; }
 function s3Voyage(seed) { const events = []; const {run} = voyage({variant: 'D', seed, fps: 30, boost: 'missile', events, startBoostCharges: 0}); return {replay: {version: R3.REPLAY_VERSION, events}, run}; }
 
+// Reproduce a real route without editing the ship, drones, mine layout or damage timers.
+{
+  const h = harness({SN_SEASON3: 'active'});
+  const current = await ticket(h, '?season=v22'), old = await ticket(h, '?season=v22');
+  h.runs.get(old.id).version = R3.PREVIOUS_REPLAY_VERSION;
+  const r = S3.createRun({supportSeed: current.seed, season3: R3.SEASON3_RULES});
+  const events = [];
+  for (let frame = 0; frame < 1500 && r.state === 'playing'; frame++) {
+    if (!r.intercepted.length && S3.selectInterceptTarget(r) === 9 && S3.fireIntercept(r)) events.push(['i']);
+    const throttle = frame < 2 ? 0 : 1;
+    events.push([1/30, throttle, 0]);
+    S3.stepRun(r, {throttle, steer: 0}, 1/30);
+  }
+  assert.deepEqual([r.state, r.lastHit, r.health, r.hits, r.minesHit], ['lost', 'mine', 0, 2, 1]);
+  const replay = {version: current.version, events};
+  const legacy = {version: R3.PREVIOUS_REPLAY_VERSION, events};
+  assert.throws(() => R3.replayRun(old.seed, legacy), /has not ended/);
+  h.advance(300000);
+  assert.equal((await submit(h, current, legacy)).status, 409);
+  assert.equal((await submit(h, old, replay)).status, 409);
+  const saved = await submit(h, current, replay);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.entry.score, scoreRun(r).total);
+  assert.equal(saved.data.verifiedRun.health, 0);
+  assert.equal((await submit(h, current, replay)).status, 200);
+  assert.equal(h.entries.size, 1);
+  const older = S3.createRun({supportSeed: old.seed, season3: R3.SEASON3_RULES});
+  const previous = {version: R3.PREVIOUS_REPLAY_VERSION, events: []};
+  for (let i = 0; i < 9000 && older.state === 'playing'; i++) {
+    const e = events[i] ?? [1/30, 1, 0];
+    previous.events.push(e);
+    if (e[0] === 'i') S3.fireIntercept(older);
+    else S3.stepRun(older, {throttle: e[1], steer: e[2]}, e[0], true);
+  }
+  assert.equal(older.state, 'lost');
+  assert.equal(older.minesTriggered, 1);
+  assert.equal(older.minesHit, 0);
+  const fetcher = async (url, opts) => {
+    const reply = await h.call(url, opts.method, JSON.parse(opts.body));
+    return new Response(JSON.stringify(reply.data), {status: reply.status});
+  };
+  old.version = R3.PREVIOUS_REPLAY_VERSION;
+  const outbox = {
+    list: async () => [{id: old.id, challenge: old, body: {token: old.token, name: 'Old voyage', replay: previous}}],
+    delete: async id => assert.equal(id, old.id),
+  };
+  const client = new Season3LeaderboardClient({fetcher, outbox, wait: async () => {}});
+  const [retry] = await client.retryPending();
+  assert.equal(retry?.status, 'fulfilled');
+  assert.equal(retry.value.entry.score, scoreRun(older).total);
+  assert.equal(h.entries.size, 2);
+  pass('Drone then mine: new ticket sinks, old ticket sails on, saved scores and retry agree');
+}
+
 // 6. Off (production today, and the default): exactly the Season 2 service; Season 3 refused everywhere.
 {
   const h = harness();
@@ -123,7 +177,7 @@ function s3Voyage(seed) { const events = []; const {run} = voyage({variant: 'D',
 {
   const h = harness({SN_SEASON3: 'preview'});
   const c2 = await ticket(h), c3 = await ticket(h, '?season=v22');
-  assert.deepEqual([c2.boardVersion, c2.version, c3.boardVersion, c3.version], ['v21-1', 'v21-replay-1', 'v22-1', 'v22-replay-1']);
+  assert.deepEqual([c2.boardVersion, c2.version, c3.boardVersion, c3.version], ['v21-1', 'v21-replay-1', 'v22-1', 'v22-replay-2']);
   const v3 = s3Voyage(c3.seed), expected = R3.replayRun(c3.seed, clone(v3.replay)).result; h.advance(600000);
   // Cross-season: neither replay is accepted on the other season's ticket.
   let r = await submit(h, c2, v3.replay); assert.equal(r.status, 409, 'Season 3 replay on a Season 2 ticket');
@@ -177,7 +231,7 @@ function s3Voyage(seed) { const events = []; const {run} = voyage({variant: 'D',
   stored.set('junk', {id: 'junk', challenge: {id: 'junk'}, body: {token: 'x', replay: {version: 's3-proto-replay-1'}}});
   const outbox = {list: async () => [...stored.values()], put: async item => { stored.set(item.challenge.id, {...item, id: item.challenge.id}); }, delete: async id => { stored.delete(id); }};
   const client = new Season3LeaderboardClient({fetcher, outbox, wait: async () => {}});
-  const c = await client.begin(); assert.equal(c.boardVersion, 'v22-1'); assert.equal(c.version, 'v22-replay-1');
+  const c = await client.begin(); assert.equal(c.boardVersion, 'v22-1'); assert.equal(c.version, 'v22-replay-2');
   h.advance(600000); const results = await client.retryPending();
   assert.equal(results.length, 1, 'only valid Season 2 / Season 3 items are restored'); assert.equal(results[0].status, 'fulfilled'); assert.equal(results[0].value.entry.version, 'v21-1');
   assert(!stored.has(queued.id), 'acknowledged voyage removed from the outbox');

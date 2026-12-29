@@ -1,5 +1,28 @@
 # Validation report — 2026-11-05
 
+
+## Launch candidate (2026-12-29, branch `release/season3-m8`)
+
+M8 plus the mine fix, and these launch fixes:
+
+- **Start button.** It stays disabled ("Loading the game…") until the game is ready. If a game file cannot download or start, a panel says so and offers "Try again". After 25 s of loading a note offers a reload. A graphics context lost for more than 4 s is reported too (`dist/boot.js`).
+- **Preview deployments cannot reach the ranking database** (`netlify/functions/leaderboard.mjs`), whatever secrets they hold.
+- **Public nicknames.** Web addresses, long numbers and common slurs are stored under the default name; the voyage still counts (`server/name-filter.js`).
+- **Link preview** image and tags.
+
+Checked locally on a Mac, headless Chrome and Node, against `rc-server.mjs` and its in-memory ranking: see the pull request for the counts. Not checked: a physical phone, Safari, the hosted function, real PostgreSQL concurrency.
+
+## M8 release candidate (2026-12-29)
+
+Local only, on a Mac, headless Chrome with emulated phones. No physical phone, no iPhone, no hosted preview.
+
+- `npm test` 59/59 suites (new: `ending-camera-tests.mjs`); `npm run verify` PASS, 29 approved assets byte-identical.
+- `hud-check.mjs`: `endings` 24/24 (framing, waterline, closed hands, reset, at three sizes), `entry` 40/40 (six sizes, first and returning visit), `win` 9/9 (a whole ranked voyage won with real key presses, same score in the page, the scoring module and the board; archives), `save` 7/7 (lost connection, retry, reload, the same voyage twice, a changed copy refused, practice without the service, mute), `defeat` 51/51, `all` 30/30, `keys` 23/23, `rc` 15/15, `soak` 5/5.
+- One check was rearranged, not relaxed: `defeat` takes its "sinking" picture at 1.5 s instead of 1.8 s. A capture freezes the page for about 0.3 s, and the closer view made it run into the line at 2.0 s. All limits are the same. Without captures the line comes at 2.016 s before M8 and 2.017 s with it.
+- Frame times through the defeat, phone size: 16.7 ms median, 16.8 ms worst, before and after.
+- `node tools/season3/load-check.mjs`: the real ranking code on loopback with the in-memory store; 1 to 200 players at once, 900 genuine voyages, no errors, every accepted voyage stored once. This is the capacity of the code on one Mac, not of Netlify or the database.
+- Not verified: real phones; the hosted function under load; concurrent submissions on a real PostgreSQL (none available locally).
+
 ## Passed locally
 
 - `npm test`: **36/36 test suites passed**. Includes all 31 inherited v20 gameplay/presentation suites, replay tests, browser-client tests, ranked flow integration, server API tests and legacy migration preparation tests.

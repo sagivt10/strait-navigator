@@ -57,8 +57,8 @@ export function createCaptainFigure(THREE, scene, {height = 1.8, holder, arms, h
     const over = at(`${side}HandMiddle2`).sub(at(`${side}HandThumb1`)).normalize();
     curl(j('Thumb1'), j('Thumb2'), over, .45); curl(j('Thumb2'), j('Thumb3'), palm, .5); curl(j('Thumb3'), j('Thumb4'), palm, .55);
   }
-  /** Asked for by the game, 0..1: the right arm held up (the game lifts it; this steadies it and faces the head forward), and closed hands. */
-  const pose = {raise: 0, fist: 0}; let curled = false;
+  /** Asked for by the game, 0..1: the right arm held up (the game lifts it; this steadies it and faces the head forward), closed hands, and how far the chin lifts with the arm (less when the camera is at eye level). */
+  const pose = {raise: 0, fist: 0, chin: 1}; let curled = false;
 
   const q = new THREE.Quaternion(), p = new THREE.Quaternion(), e = new THREE.Euler(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1) , arm = new THREE.Quaternion(), bend = new THREE.Quaternion();
   /** Orientation of a bone's parent, in the figure's own frame. */
@@ -85,7 +85,7 @@ export function createCaptainFigure(THREE, scene, {height = 1.8, holder, arms, h
     ['Spine', 'Spine1', 'Spine2'].forEach((n, i) => aim(n, p.setFromEuler(e.set(leanX * (i + 1) / 3 + breath * i, 0, leanZ * (i + 1) / 3)).multiply(rest[n].q)));
     const talk = clamp((-arms[1].rotation.x - .2) / .3, 0, 1) * (1 - smooth(Math.abs(arms[1].rotation.z) / .5)); speech += (talk - speech) * (1 - Math.exp(-dt * 8));
     const gaze = pose.raise > 0 ? smooth(pose.raise) : 0, look = (Math.sin(clock * .43) * .16 * (1 - speech) + speech * .35) * (1 - gaze), nod = (speech * Math.sin(clock * 9) * .045 + jolt * .16) * (1 - gaze);
-    aim('Neck', p.setFromEuler(e.set(leanX * .55 + nod * .4 + gaze * .06, look * .4, leanZ * .5)).multiply(rest.Neck.q)); aim('Head', p.setFromEuler(e.set(leanX * .2 + nod + gaze * .12, look, leanZ * .2, 'YXZ')).multiply(rest.Head.q)); e.order = 'XYZ';
+    aim('Neck', p.setFromEuler(e.set(leanX * .55 + nod * .4 + gaze * .06 * pose.chin, look * .4, leanZ * .5)).multiply(rest.Neck.q)); aim('Head', p.setFromEuler(e.set(leanX * .2 + nod + gaze * .12 * pose.chin, look, leanZ * .2, 'YXZ')).multiply(rest.Head.q)); e.order = 'XYZ';
     for (let i = 0; i < 2; i++) {
       const {name, way, hang, foreHang} = sides[i], a = arms[i].rotation, lifted = Math.abs(a.z), low = 1 - smooth(lifted / .6), back = Math.max(0, -a.x - .2);
       // Victory: fists pump in turn at chest height, clear of the face. Otherwise:
@@ -103,6 +103,6 @@ export function createCaptainFigure(THREE, scene, {height = 1.8, holder, arms, h
     if (fist > 0 || curled) { for (const f of fingers) f.bone.quaternion.copy(f.rest).multiply(q.setFromAxisAngle(f.axis, f.angle * smooth(fist))); curled = fist > 0; }
   }
   /** Back to the pose in the file. */
-  function reset() { for (const n of BONES) bones[n].quaternion.copy(rest[n].local); hips.position.copy(hipsRest); root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); clock = crouch = jolt = speech = 0; hits = null; pose.raise = pose.fist = 0; for (const f of fingers) f.bone.quaternion.copy(f.rest); curled = false; }
-  return {root: outer, mesh, floor, material, bones, textures, pose, fingers: fingers.length, update, reset, dispose() { outer.removeFromParent(); mesh.geometry.dispose(); floor.geometry.dispose(); floor.material.dispose(); patch.dispose(); material.dispose(); for (const t of textures) t.dispose(); mesh.skeleton.dispose(); }};
+  function reset() { for (const n of BONES) bones[n].quaternion.copy(rest[n].local); hips.position.copy(hipsRest); root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); clock = crouch = jolt = speech = 0; hits = null; pose.raise = pose.fist = 0; pose.chin = 1; for (const f of fingers) f.bone.quaternion.copy(f.rest); curled = false; }
+  return {root: outer, mesh, floor, material, bones, textures, pose, fingers: fingers.length, fingerRest: name => fingers.find(f => f.bone === bones[name])?.rest, update, reset, dispose() { outer.removeFromParent(); mesh.geometry.dispose(); floor.geometry.dispose(); floor.material.dispose(); patch.dispose(); material.dispose(); for (const t of textures) t.dispose(); mesh.skeleton.dispose(); }};
 }

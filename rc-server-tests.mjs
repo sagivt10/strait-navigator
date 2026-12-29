@@ -11,8 +11,8 @@ import {createMemoryStore} from './tools/season3/memory-store.mjs';
 {
   let t = Date.parse('2027-01-01T00:00:00Z'); const s = createMemoryStore({now: () => t});
   const hash = x => createHash('sha256').update(x).digest('hex');
-  const run = (id, v = 'v22') => ({id, token_hash: hash(id), seed: 1, version: v === 'v22' ? 'v22-replay-1' : 'v21-replay-1', board_version: v === 'v22' ? 'v22-1' : 'v21-1', rate_key: hash('k')});
-  const sub = (id, total, time, extra = {}) => ({id, token_hash: hash(id), version: 'v22-replay-1', board_version: 'v22-1', name: 'Captain Test', digest: hash(id + total), result: {total, time, health: 1, status: 'lost'}, verified_run: {}, ...extra});
+  const run = (id, v = 'v22') => ({id, token_hash: hash(id), seed: 1, version: v === 'v22' ? 'v22-replay-2' : 'v21-replay-1', board_version: v === 'v22' ? 'v22-1' : 'v21-1', rate_key: hash('k')});
+  const sub = (id, total, time, extra = {}) => ({id, token_hash: hash(id), version: 'v22-replay-2', board_version: 'v22-1', name: 'Captain Test', digest: hash(id + total), result: {total, time, health: 1, status: 'lost'}, verified_run: {}, ...extra});
   await s.create(run('a')); await s.create(run('b')); await s.create(run('c'));
   await assert.rejects(s.submit(sub('a', 500, 30)), {code: 'too_fast'}, 'a voyage cannot be longer than the time since its ticket');
   t += 60000;
@@ -56,11 +56,11 @@ try {
   assert.equal(JSON.parse((await ask('/api/leaderboard?season=v21')).text).version, 'v21-1', 'the Season 2 archive stays readable');
   assert.equal((await ask('/api/runs', {method: 'POST', body: '{}', type: 'application/json'})).status, 409, 'an old Season 2 page (no ?season) cannot open a ranked voyage');
   const ticket = JSON.parse((await ask('/api/runs?season=v22', {method: 'POST', body: '{}', type: 'application/json'})).text);
-  assert.equal(ticket.version, 'v22-replay-1'); assert.equal(ticket.boardVersion, 'v22-1');
+  assert.equal(ticket.version, 'v22-replay-2'); assert.equal(ticket.boardVersion, 'v22-1');
   assert.equal((await ask('/api/runs?season=v21', {method: 'POST', body: '{}', type: 'application/json'})).status, 409, 'no new Season 2 tickets once Season 3 is active');
-  const bad = await ask(`/api/runs/${ticket.id}/submit`, {method: 'POST', type: 'application/json', body: JSON.stringify({token: ticket.token, name: 'Captain Test', replay: {version: 'v22-replay-1', events: [['x']]}})});
+  const bad = await ask(`/api/runs/${ticket.id}/submit`, {method: 'POST', type: 'application/json', body: JSON.stringify({token: ticket.token, name: 'Captain Test', replay: {version: 'v22-replay-2', events: [['x']]}})});
   assert.equal(bad.status, 422, 'an invalid replay is refused');
-  const wrong = await ask(`/api/runs/${ticket.id}/submit`, {method: 'POST', type: 'application/json', body: JSON.stringify({token: 'nope', name: 'Captain Test', replay: {version: 'v22-replay-1', events: [[1, 0, 0, 0, 0]]}})});
+  const wrong = await ask(`/api/runs/${ticket.id}/submit`, {method: 'POST', type: 'application/json', body: JSON.stringify({token: 'nope', name: 'Captain Test', replay: {version: 'v22-replay-2', events: [[1, 0, 0, 0, 0]]}})});
   assert.ok(wrong.status >= 400 && wrong.status < 500, 'a wrong token is refused');
   console.log('PASS: RC server: dist only with a local-test label, Host checked, real API with Season 3 active, archive readable, no v21 tickets, bad replays and tokens refused');
 } finally { child.kill(); }

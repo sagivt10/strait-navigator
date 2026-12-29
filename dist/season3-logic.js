@@ -1,8 +1,8 @@
 /**
  * Season 3 prototype rules: floating mines and a stored, tap-to-use boost.
  *
- * Practice only. The Season 2 rules in logic.js stay frozen: ranked voyages, the
- * replay and the server keep using them, and this file never changes them. It is
+ * Season 2 rules in logic.js stay frozen. Season 3 play and ranked replay
+ * both use this module. It is
  * a fork of logic.js's step, with two additions that are off unless a run asks:
  *
  *   createRun({supportSeed, season3: {mines: true, storedBoost: true, startBoostCharges: 1}})
@@ -59,13 +59,14 @@ export function hullDistance(run, x, z) {
   return Math.hypot(x - (run.x + fx * along), z - (run.z + fz * along));
 }
 
-function checkMines(run) {
+function checkMines(run, legacyMineProtection) {
   if (!run.mines) return;
   for (const mine of run.mines) {
     if (mine.detonated || Math.abs(mine.z - run.z) > SHIP_HALF_LENGTH + MINE_CONTACT) continue;
     if (hullDistance(run, mine.x, mine.z) >= MINE_CONTACT) continue;
-    // Contact always detonates the mine, so it can never hit twice. During the
-    // invulnerability that follows a hit, the blast costs nothing.
+    // A new mine bypasses an earlier hit's grace period. Never stack damage in
+    // one simulation step. damage() still sets the normal cooldown for other hazards.
+    if (!legacyMineProtection && run.lastHitTime !== run.time) run.invulnerable = 0;
     const hurt = damage(run, 'mine');
     mine.detonated = true; mine.detonatedAt = run.time; mine.hurt = hurt;
     run.minesTriggered++; if (hurt) run.minesHit++;
@@ -202,7 +203,7 @@ function interceptThreateningMissiles(run,dt){
     if(run.shieldCharges===0)run.shieldUntil=0;
   }
 }
-export function stepRun(run,input,dt){
+export function stepRun(run,input,dt,legacyMineProtection=false){
   dt=Number.isFinite(dt)?Math.min(.05,Math.max(0,dt)):0;
   if(dt===0){
     if(run.state==='playing'){
@@ -251,7 +252,7 @@ export function stepRun(run,input,dt){
   run.missiles=run.missiles.filter(m=>run.time<m.impactAt+1.7);
   run.distance=Math.max(run.distance,Math.min(COURSE_LENGTH,-run.z));
   if(run.state!=='playing')return run;
-  checkMines(run);trackMineFields(run); // S3: after missiles, before pickup, like every other hit.
+  checkMines(run,legacyMineProtection);trackMineFields(run); // S3: after missiles, before pickup, like every other hit.
   if(run.state!=='playing')return run;
   collectSupportDrop(run);
   const angle=((run.heading+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;

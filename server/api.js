@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { publicCaptainName } from './name-filter.js';
 import { replayRun, REPLAY_VERSION, MAX_REPLAY_EVENTS } from '../dist/replay.js';
 import * as Season3 from '../dist/season3-replay.js';
 import { sanitizeCaptainName } from '../dist/captain-name.js';
@@ -39,6 +40,13 @@ async function bodyJSON(request) {
 export function createApi({ store, env = process.env, now = () => Date.now(), replay = replayRun } = {}) {
   const mode = season3Mode(env);
   const seasons = { [BOARD_VERSION]: { replayVersion: REPLAY_VERSION, replay }, ...(mode === 'off' ? {} : { [SEASON3_BOARD_VERSION]: { replayVersion: Season3.REPLAY_VERSION, replay: Season3.replayRun, season3: true } }) };
+  // A previous replay is valid only for a ticket the server issued under those rules.
+  const acceptsVersion = challenge => {
+    if (!Object.hasOwn(seasons, challenge.board_version)) return false;
+    const season = seasons[challenge.board_version];
+    return challenge.version === season.replayVersion ||
+      (season.season3 && challenge.version === Season3.PREVIOUS_REPLAY_VERSION);
+  };
   const boards = { v20: ARCHIVED_BOARD_VERSION, v21: BOARD_VERSION, ...(mode === 'off' ? {} : { v22: SEASON3_BOARD_VERSION }) };
   const liveBoard = mode === 'active' ? SEASON3_BOARD_VERSION : BOARD_VERSION;
   // Which board a new ticket is for: the season the client asks for, if that season is issuing tickets.
@@ -78,7 +86,7 @@ export function createApi({ store, env = process.env, now = () => Date.now(), re
             const challenge = await db.get(submitMatch[1]);
             if (!challenge) outcome = fail(404, 'missing', errors.missing[1]);
             else if (!safeEqual(challenge.token_hash, hash(data.token))) outcome = fail(403, 'token', errors.token[1]);
-            else if (!Object.hasOwn(seasons, challenge.board_version) || challenge.version !== seasons[challenge.board_version].replayVersion || data.replay.version !== challenge.version) outcome = fail(409, 'version', errors.version[1]);
+            else if (!acceptsVersion(challenge) || data.replay.version !== challenge.version) outcome = fail(409, 'version', errors.version[1]);
             else {
               const season = seasons[challenge.board_version];
               const name = sanitizeCaptainName(data.name);
@@ -91,7 +99,7 @@ export function createApi({ store, env = process.env, now = () => Date.now(), re
                   try { ({ result, run } = season.replay(challenge.seed, data.replay)); } catch { outcome = fail(422, 'replay', 'Replay is invalid or the voyage has not ended.'); }
                   if (result && result.time * 1000 > now() - Date.parse(challenge.created_at) + 5000) outcome = fail(422, 'too_fast', errors.too_fast[1]);
                 }
-                if (!outcome) outcome = { status: 200, body: await db.submit({ id: challenge.id, token_hash: hash(data.token), digest, name, version: challenge.version, board_version: challenge.board_version, result: result || null, verified_run: run ? {state: run.state,time: run.time,health: run.health,hits: run.hits,distance: run.distance,supportCollected: run.supportCollected, cleanMissileZones: run.cleanMissileZones, droneDodges: run.droneDodges, ...(season.season3 ? {minesHit: run.minesHit, boostsUsed: run.boostsUsed, boostChargesCollected: run.boostChargesCollected} : {})} : null }) };
+                if (!outcome) outcome = { status: 200, body: await db.submit({ id: challenge.id, token_hash: hash(data.token), digest, name: publicCaptainName(name), version: challenge.version, board_version: challenge.board_version, result: result || null, verified_run: run ? {state: run.state,time: run.time,health: run.health,hits: run.hits,distance: run.distance,supportCollected: run.supportCollected, cleanMissileZones: run.cleanMissileZones, droneDodges: run.droneDodges, ...(season.season3 ? {minesHit: run.minesHit, boostsUsed: run.boostsUsed, boostChargesCollected: run.boostChargesCollected} : {})} : null }) };
               }
             }
           }

@@ -392,7 +392,7 @@ async function defeatTests(p) {
   await at(.12); check('Defeat: controls, map, top bar and notes hidden from the first frames', !(await shownEnd()).length, (await shownEnd()).join(', '));
   await at(.3); await p.shot(join(dir, 'arc-390x844-1-impact.png'));
   await p.key('keyDown', 'ArrowUp'); await sleep(120); await p.key('keyUp', 'ArrowUp');
-  await at(1.8); await p.shot(join(dir, 'arc-390x844-2-sinking.png'));
+  await at(1.5); await p.shot(join(dir, 'arc-390x844-2-sinking.png')); // a capture freezes the page for about 0.3 s: early enough not to delay the line at 2.0 s
   await at(2.4); let d = await D();
   check('Defeat: the quote starts once, at 2 s, with the exact subtitle', d.plays === 1 && d.quote === 'playing' && d.subtitle === LINE, `plays ${d.plays}, ${d.quote}, "${d.subtitle}", events ${JSON.stringify(d.events)}`);
   let a = await A(); check('Underwater ending: the line and the last bubble are both scheduled as voices', a.ctx === 'running' && a.voices === 2 && a.bubbleLoaded && a.line >= 0, JSON.stringify(a));
@@ -693,6 +693,176 @@ async function liveTests(p) {
   check('no page errors', real.length === 0, real.slice(0, 3).join(' | '));
 }
 
+// Frame times through both endings, by half second: a stall here moves the spoken line.
+async function framesTests(p) {
+  for (const [name, [w, h, touch]] of Object.entries(CINE_SIZES).filter(([n]) => !process.env.SN_SIZE || n === process.env.SN_SIZE)) {
+    await p.view(w, h, {dpr: touch ? 2 : 1}); if (!touch) await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.start('look=public&s3=D&hud=arc&intro=off&defeat=1');
+    await p.eval(`(()=>{const f=window.__f=[];let l=performance.now();const s=n=>{const d=globalThis.__snDebug;f.push([d.state,+(d.defeat?.t||0).toFixed(3),+(n-l).toFixed(1)]);l=n;requestAnimationFrame(s)};requestAnimationFrame(s)})()`);
+    await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 20); await p.key('keyUp', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 12000, 100);
+    const ev = await p.dbg('d.defeat.events'), say = n => ev.find(e => e[0] === n)?.[1]; console.log(`${name}: no screenshots: line at ${say('quote') ?? say('quote-silent')} s, scorecard at ${say('played')} s`);
+    if (process.env.SN_SHOT) { await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 10); await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10); await p.key('keyUp', 'ArrowUp');
+      await p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=1.8`, 8000, 5); const a = Date.now(); await p.shot(join(OUT, 'x-frames.png')); const took = Date.now() - a; await p.waitFor(`globalThis.__snDebug.defeat.t>2.4`, 5000, 10); const q = (await p.dbg('d.defeat.events')).find(e => e[0] === 'quote')?.[1]; console.log(`${name}: a screenshot at 1.8 s took ${took} ms: line at ${q} s`); }
+    const f = await p.eval('window.__f'), lost = f.filter(x => x[0] === 'lost'), sail = f.filter(x => x[0] === 'playing').slice(20).map(x => x[2]).sort((a, b) => a - b), rows = {};
+    for (const [, t, ms] of lost) (rows[Math.floor(t * 2) / 2] ??= []).push(ms);
+    console.log(`${name}: sailing median ${sail[sail.length >> 1]} ms, worst ${sail.at(-1)} | defeat: ${Object.entries(rows).sort((a, b) => a[0] - b[0]).map(([t, v]) => `${t}s ${v.length}f worst ${Math.max(...v)}`).join(' · ')} | stalls over 60 ms: ${JSON.stringify(lost.filter(x => x[2] > 60).map(x => x.slice(1)))}`);
+  }
+}
+
+// What one visit downloads, first and returning, phone and desktop (release entry; localhost serves uncompressed files).
+async function weightTests(p) {
+  await p.s('Network.enable'); let got = []; const by = new Map(); p.on(m => { if (m.method === 'Network.responseReceived') by.set(m.params.requestId, m.params.response.url); if (m.method === 'Network.loadingFinished' && by.has(m.params.requestId)) got.push([by.get(m.params.requestId), m.params.encodedDataLength]); });
+  for (const [name, w, h, touch] of [['phone', 390, 844, true], ['desktop', 1440, 900, false]]) {
+    await p.view(w, h, {dpr: touch ? 2 : 1}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: touch, ...(touch ? {maxTouchPoints: 5} : {})}); await p.s('Network.clearBrowserCache'); got = [];
+    await p.goto(`${RC}?debug=1&intro=off`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); await sleep(1500); const lobby = got.length, api0 = got.filter(x => /\/api\//.test(x[0])).length;
+    await p.eval(`document.getElementById('start').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000); await sleep(3000); const sum = r => got.filter(x => r.test(x[0])).reduce((a, x) => a + x[1], 0) / 1e6;
+    console.log(`${name}: ${got.length} files (${lobby} before Start), ${sum(/./).toFixed(1)} MB: models ${sum(/\.glb/).toFixed(1)}, code ${sum(/\.js|\.css|\.html|\/\?/).toFixed(1)}, audio ${sum(/\.mp3|\.wav/).toFixed(1)}; ranking calls in the lobby ${api0}, by the start of the voyage ${got.filter(x => /\/api\//.test(x[0])).length}`);
+  }
+}
+
+// "Reduce motion" in the system settings: the defeat keeps the earlier wide view, and still reaches the scorecard.
+async function calmTests(p) {
+  await p.view(390, 844, {dpr: 1}); await p.s('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+  await p.start('look=public&s3=D&hud=arc&intro=off&defeat=1'); await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10); await p.key('keyUp', 'ArrowUp'); const seen = [];
+  for (const t of [1, 2.5, 4]) { await p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}`, 8000, 5); seen.push((await p.dbg('d.view')).distance); }
+  check('Reduced motion: no close move in the defeat', seen.every(d => d > 11), seen.join(', ')); check('Reduced motion: the scorecard follows', await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 8000, 20));
+}
+
+// Measured framing of both endings (review voyages; localhost debug handle): where his head is, how big he is, the waterline, both hands, and the reset.
+async function endingTests(p) {
+  const V = () => p.dbg('d.view'), size = v => (v.head[1] - v.feet[1]) / 2;
+  for (const [name, [w, h, touch]] of Object.entries(CINE_SIZES)) {
+    await p.view(w, h, {dpr: touch ? 2 : 1}); if (!touch) await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+    await p.start('look=public&s3=D&hud=arc&intro=off&defeat=1'); await p.eval(`(async()=>{window.__s2=await import('./logic.js?v=21');return true})()`); const before = await V();
+    await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10); await p.key('keyUp', 'ArrowUp'); const hit = await V();
+    const seen = []; for (const t of [2.05, 2.5, 3, 3.5, 3.9, 4.3]) { await p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}`, 8000, 5); seen.push({t, ...await V()}); }
+    check(`${name}: defeat: impact on the gameplay camera, then close for the whole line`, hit.distance > 12 && seen.every(v => v.distance < 8), `impact ${hit.distance}, line ${seen.map(v => v.distance)}`);
+    check(`${name}: defeat: face in the picture, above the subtitle, and above water through the line`, seen.every(v => Math.abs(v.head[0]) < .45 && v.head[1] > -.1 && v.head[1] < .8 && v.headAboveSea > 0) && size(seen[1]) > .3, seen.map(v => `${v.t}: ${v.head} sea ${v.headAboveSea}`).join('; '));
+    check(`${name}: defeat: lens stays above the water; both hands closed`, seen.every(v => v.lensAboveSea > .8) && seen.slice(1).every(v => v.curl.every(c => c > 1.2)), `lens ${seen.map(v => v.lensAboveSea)}`);
+    await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 5000, 10); await sleep(900); const end = await V(); check(`${name}: defeat: back on the wide view of the empty water`, end.distance > 14 && end.fov > 50, `distance ${end.distance}, lens ${end.fov}`);
+    await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 10); await sleep(250); let v = await V();
+    check(`${name}: restart after a defeat: hands open, gameplay lens and camera`, v.fist === 0 && v.curl.every(c => c < 1e-3) && v.fov === before.fov && Math.abs(v.distance - before.distance) < 3, JSON.stringify(v));
+    await p.start('look=public&s3=D&hud=arc&intro=off'); await p.eval(`(async()=>{window.__s2=await import('./logic.js?v=21');return true})()`);
+    await p.dbg(`(run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,run.z=-__s2.COURSE_LENGTH+2.5,run.x=__s2.DOCK.x,run.heading=0,run.speed=1,true)`);
+    await p.waitFor(`globalThis.__snDebug.state==='won'`, 20000, 10); await sleep(1800); const dance = []; for (let i = 0; i < 14; i++) { dance.push(await V()); await sleep(200); }
+    const card = await p.eval(`(()=>{const r=document.querySelector('#result .result.panel').getBoundingClientRect();return r.height?{x:r.left/innerWidth*2-1,y:1-r.top/innerHeight*2}:null})()`);
+    check(`${name}: victory: close, whole figure in the picture, both hands closed throughout`, dance.every(d => d.distance < 9 && size(d) > .3 && d.head[1] < .85 && d.feet[1] > -1 && Math.abs(d.head[0]) < .8 && d.curl.every(c => c > 1.4)), `size ${size(dance[0]).toFixed(2)}, curl ${Math.min(...dance.flatMap(d => d.curl))}`);
+    check(`${name}: victory: clear of the score card`, card && dance.slice(-3).every(d => w < h ? d.feet[1] > card.y : Math.max(d.head[0], d.feet[0]) + .3 * h / w < card.x + .12), JSON.stringify({card, head: dance.at(-1).head, feet: dance.at(-1).feet}));
+    await p.tap('sn-skip', 11); await sleep(700); await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 8000, 10); await sleep(250); v = await V();
+    check(`${name}: restart after a victory: hands open, gameplay lens and camera`, v.fist === 0 && v.curl.every(c => c < 1e-3) && v.fov === before.fov, JSON.stringify(v));
+  }
+}
+
+// A whole ranked voyage with real key presses: the project's own test pilot reads the run and a keyboard sails it, until one is won.
+// Nothing in the run is changed, so the server re-sails exactly what was played. Then the board, restart, and the archives.
+async function winTests(p) {
+  const {planner, unpack, PACK} = await import('./key-pilot.mjs'), dir = join(OUT, 'win'); await mkdir(dir, {recursive: true});
+  await p.view(1280, 800); await p.s('Emulation.setTouchEmulationEnabled', {enabled: false}); await p.goto(`${RC}?debug=1&intro=off`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000);
+  await p.eval(`document.getElementById('captain-name-field').value='Captain Autopilot';document.getElementById('start').click()`);
+  const held = new Set(), hold = async (key, on) => { if (on === held.has(key)) return; on ? held.add(key) : held.delete(key); await p.key(on ? 'keyDown' : 'keyUp', key); }, press = async key => { await p.key('keyDown', key); await p.key('keyUp', key); };
+  let end = null, tries = 0, paused = false;
+  for (; tries < 4 && end?.state !== 'won'; tries++) {
+    if (!await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000, 20)) { check(`Voyage ${tries + 1} starts`, false, await p.dbg('d.state')); return; } const plan = planner(), stop = Date.now() + 240000; end = null;
+    while (Date.now() < stop) {
+      const r = await p.eval(`(()=>{const d=globalThis.__snDebug;return {state:d.state,run:JSON.stringify(d.run,${PACK})}})()`), run = unpack(r.run);
+      if (r.state === 'won' || r.state === 'lost') { end = {state: r.state, health: run.health, time: run.time, collected: run.supportCollected, boosts: run.boostsUsed, mines: run.minesHit, intercepted: run.intercepted.length, name: run.playerName}; break; }
+      if (r.state !== 'playing' && r.state !== 'docking') { await sleep(50); continue; }
+      const c = plan(run); await hold('ArrowUp', c.throttle > 0); await hold('ArrowDown', c.throttle < 0); await hold('ArrowLeft', c.steer < 0); await hold('ArrowRight', c.steer > 0);
+      if (c.intercept) await press('w'); if (c.boost) await press(' ');
+      if (!paused && run.time > 20) { // background and back, once, in the middle of a ranked voyage
+        paused = true; for (const k of [...held]) await hold(k, false); await p.eval(`dispatchEvent(new Event('blur'))`); await sleep(300); const a = await p.dbg('({s:d.state,t:run.time})'); await sleep(900); const b = await p.dbg('({s:d.state,t:run.time})');
+        check('Backgrounded in a ranked voyage: paused, the clock stands still', a.s === 'paused' && b.s === 'paused' && a.t === b.t, JSON.stringify([a, b])); await p.eval(`document.getElementById('resume').click()`); await sleep(150); check('and it resumes', (await p.dbg('d.state')) === 'playing');
+      }
+      await sleep(12);
+    }
+    for (const k of [...held]) await hold(k, false); console.log(`voyage ${tries + 1}: ${JSON.stringify(end)}`);
+    if (!end) { check(`Voyage ${tries + 1} ends within four minutes`, false); return; } if (end.state === 'won') break;
+    await p.waitFor(`/Replay verified/i.test(document.getElementById('score-report')?.innerText||'')&&!document.getElementById('again').disabled`, 15000, 100); check(`Lost ranked voyage ${tries + 1}: verified and saved by the server`, /Replay verified/i.test(await p.eval(`document.getElementById('score-report').innerText`))); await sleep(1500); await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state!=='lost'`, 8000, 20);
+  }
+  check('A full voyage sailed with the keyboard reaches the dock', end?.state === 'won', JSON.stringify(end)); if (end?.state !== 'won') return;
+  check('Pickups, boost and interception were used on the way', end.collected > 0 && end.boosts > 0 && end.intercepted > 0, JSON.stringify(end));
+  await sleep(2500); await p.shot(join(dir, 'dance.png')); await p.waitFor(`!document.body.classList.contains('celebrating-score')&&!document.getElementById('result').classList.contains('hidden')&&!document.getElementById('again').disabled`, 45000, 100); await sleep(2500); await p.shot(join(dir, 'result.png'));
+  const report = await p.eval(`document.getElementById('score-report').innerText`), total = +(report.replace(/,/g, '').match(/(\d+)\s*PTS/) || [])[1], board = await p.eval(`fetch('/api/leaderboard').then(r=>r.json())`), own = board.entries.find(e => e.score === total && e.name === 'Captain Autopilot');
+  const local = await p.eval(`import('./scoring.js?v=21').then(m=>m.scoreRun(globalThis.__snDebug.run).total)`);
+  check('Victory: replay verified, and page, scoring module and leaderboard agree on the score', /Replay verified/i.test(report) && own?.status === 'won' && local === total, JSON.stringify({total, local, rank: own?.rank, board: board.version}));
+  await p.goto(`${RC}leaderboard.html`); await sleep(900); const page = await p.eval(`document.body.innerText`); check('Leaderboard page lists the voyage', page.includes('Captain Autopilot') && page.includes(total.toLocaleString('en-US')));
+  for (const [q, title] of [['v21', 'Season 2'], ['v20', 'Season 1']]) { await p.goto(`${RC}leaderboard.html?season=${q}`); await sleep(700); const x = await p.eval(`document.body.innerText`); check(`${title} archive opens and does not list it`, new RegExp(`${title} · archive`).test(x) && !x.includes('Captain Autopilot')); }
+  await p.goto(RC); await p.waitFor(`!document.getElementById('start').disabled`, 30000); await p.eval(`document.getElementById('entry-board-open').click()`); await sleep(900); await p.shot(join(dir, 'returning-board.png')); check('Returning visit: the lobby leaderboard shows the saved voyage', (await p.eval(`document.getElementById('entry-board').innerText`)).includes(`${total.toLocaleString('en-US')} points`));
+}
+
+// Saving when things go wrong: no connection at the end, retry, reload, the same voyage sent twice, no server at the start; and mute.
+async function saveTests(p) {
+  await p.s('Network.enable'); const net = offline => p.s('Network.emulateNetworkConditions', {offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1}), report = () => p.eval(`document.getElementById('score-report')?.innerText||''`), count = () => p.eval(`fetch('/api/leaderboard').then(r=>r.json()).then(b=>b.entries.filter(e=>e.name===${JSON.stringify(ME)}).length)`);
+  const ME = `Captain Retry ${Math.floor(Math.random() * 1e4)}`; let sent = null; p.on(m => { if (m.method === 'Network.requestWillBeSent' && /submit$/.test(m.params.request.url) && m.params.request.postData) sent = {url: m.params.request.url, body: m.params.request.postData}; });
+  const open = async () => { await p.goto(`${RC}?debug=1&intro=off`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); }, sail = async () => { await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000, 20); await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 120000, 50); await p.key('keyUp', 'ArrowUp'); };
+  await p.view(390, 844, {dpr: 1}); await open(); await p.eval(`document.getElementById('captain-name-field').value=${JSON.stringify(ME)};document.getElementById('start').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000, 20);
+  await p.eval(`document.getElementById('audio').click()`); await p.key('keyDown', 'ArrowUp'); await sleep(1500); await net(true); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 120000, 50); await p.key('keyUp', 'ArrowUp');
+  await p.waitFor(`globalThis.__snDebug.defeat?.revealed`, 12000, 50); check('Muted: the defeat plays without a voice', (await p.dbg('d.audio.voices')) === 0);
+  await p.waitFor(`!!document.querySelector('.rank-retry')`, 15000, 100); let text = await report(); check('No connection at the end: the page says it is not saved yet and offers a retry', /not saved|retry/i.test(text) && !/Replay verified/i.test(text));
+  await net(false); check('and nothing reached the board', (await count()) === 0); await p.eval(`document.querySelector('.rank-retry').click()`); await p.waitFor(`/Replay verified/i.test(document.getElementById('score-report').innerText)`, 15000, 50); check('Retry saves it, once', /Replay verified/i.test(await report()) && (await count()) === 1);
+  const again = await p.eval(`fetch(${JSON.stringify(sent.url)},{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(sent.body)}}).then(r=>r.status)`), body = JSON.parse(sent.body); body.name = 'Someone Else';
+  const forged = await p.eval(`fetch(${JSON.stringify(sent.url)},{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}}).then(r=>r.status)`); check('The same voyage sent twice stays one entry; a changed copy is refused', again === 200 && forged === 409 && (await count()) === 1, `${again}, ${forged}`);
+  await p.eval(`document.getElementById('again').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000, 20); await p.key('keyDown', 'ArrowUp'); await sleep(1200); await net(true); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 120000, 50); await p.key('keyUp', 'ArrowUp'); await p.waitFor(`!!document.querySelector('.rank-retry')`, 20000, 100);
+  await net(false); await open(); await sleep(2500); check('Closed before saving: the next visit sends it by itself', (await count()) === 2, `${await count()}`);
+  await p.s('Network.setBlockedURLs', {urls: ['*/api/runs*']}); await open(); await p.eval(`document.getElementById('start').click()`); await sail(); await p.waitFor(`globalThis.__snDebug.defeat?.revealed`, 12000, 50); await sleep(500);
+  check('No ranking service at the start: a practice voyage, said plainly, nothing saved', /Practice/.test(await p.eval(`document.getElementById('rank-mode').textContent`)) && /practice/i.test(await report()) && (await count()) === 2); await p.s('Network.setBlockedURLs', {urls: []});
+}
+
+// The entry screen (M8) on the release entry: hierarchy, one-tap start, first and returning visits, help, leaderboard, small screens.
+async function entryTests(p) {
+  const dir = join(OUT, 'entry'); await mkdir(dir, {recursive: true});
+  const load = async (w, h, touch) => { await p.view(w, h, {dpr: touch ? 2 : 1}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: touch, ...(touch ? {maxTouchPoints: 5} : {})});
+    await p.s('Emulation.setEmulatedMedia', {features: [{name: 'pointer', value: touch ? 'coarse' : 'fine'}, {name: 'hover', value: touch ? 'none' : 'hover'}]});
+    await p.goto(`${RC}?debug=1`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); await sleep(900); };
+  const look = () => p.eval(`(()=>{const seen=e=>{if(!e)return false;const r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none'};
+    const q=s=>document.querySelector(s),r=e=>{const b=e.getBoundingClientRect();return {t:Math.round(b.top),b:Math.round(b.bottom),l:Math.round(b.left),r:Math.round(b.right),h:Math.round(b.height)}},small=[...document.querySelectorAll('#overlay button,#overlay input')].filter(seen).filter(e=>e.getBoundingClientRect().height<44).map(e=>e.id||e.textContent);
+    return {vh:innerHeight,vw:innerWidth,wide:q('#overlay').scrollWidth,title:r(q('.entry-title h1')),start:r(q('#start')),secondary:r(q('#entry-how')),name:q('#captain-name-field').value,nameBox:r(q('#captain-name-field')),tip:seen(q('#entry-tip')),tipText:[...document.querySelectorAll('#entry-tip span')].filter(seen).map(e=>e.innerText).join(),
+      how:q('#intro-how').open,board:seen(q('#entry-board')),hud:['hud','arc-bar','arc-equip','joystick','controls'].filter(i=>seen(document.getElementById(i))),small,note:q('#captain-name-note').innerText}})()`);
+  const click = async (id, touch) => { await p.eval(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({block:'nearest',behavior:'instant'})`); await sleep(60); const c = await p.center(id); if (touch) { await p.touch('touchStart', [{...c, id: 70}]); await sleep(50); await p.touch('touchEnd', []); } else for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', {type, x: c.x, y: c.y, button: 'left', clickCount: 1}); await sleep(450); };
+  for (const [w, h, touch] of [[390, 844, true], [320, 568, true], [844, 390, true], [768, 1024, true], [1440, 900, false], [1280, 720, false]]) {
+    const key = `${w}x${h}`; await p.goto(RC); await p.eval(`localStorage.clear()`); await load(w, h, touch); let u = await look(); await p.shot(join(dir, `${key}-first.png`));
+    check(`${key}: title, name, Start and both links fit without scrolling`, u.title.t >= 0 && u.secondary.b <= u.vh && u.start.b <= u.vh && u.start.h >= 48 && u.wide <= u.vw, JSON.stringify({title: u.title, start: u.start, secondary: u.secondary, wide: u.wide}));
+    check(`${key}: first visit: default name, one short tip for this device, disclosure, no voyage controls behind`, u.name === 'Captain Tremendous' && u.tip && (touch ? /joystick/ : /↑/).test(u.tipText) && /public/.test(u.note) && !u.hud.length && !u.board && !u.how, JSON.stringify({name: u.name, tip: u.tipText, hud: u.hud}));
+    check(`${key}: every control is at least 44 px tall`, !u.small.length, u.small.join(', '));
+    await click('entry-how', touch); u = await look(); await p.shot(join(dir, `${key}-how.png`)); const wording = await p.eval(`[...document.querySelectorAll('.entry-steps span')].filter(e=>e.offsetWidth).map(e=>e.innerText).join(' ')`);
+    check(`${key}: How to play opens in place, for this device only`, u.how && (touch ? /joystick/.test(wording) && !/Press/.test(wording) : /Press W/.test(wording) && !/Tap/.test(wording)), wording.slice(0, 80)); await click('entry-how', touch);
+    await click('entry-board-open', touch); await p.waitFor(`!/Loading/.test(document.querySelector('#entry-board [data-board-rows]').textContent)`, 5000); u = await look(); await p.shot(join(dir, `${key}-board.png`));
+    check(`${key}: Leaderboard opens and loads on request`, u.board && !/Loading|unavailable/.test(await p.eval(`document.getElementById('entry-board').innerText`))); await p.eval(`document.getElementById('entry-board').scrollTop=0`); await click('entry-board-close', touch);
+    check(`${key}: and closes again`, !(await look()).board);
+  }
+  // A returning captain: the name is kept, the tip is gone, one press starts a ranked voyage.
+  await load(390, 844, true); await p.eval(`(()=>{const n=document.getElementById('captain-name-field');n.focus();n.value='  Captain <b>Wave</b>  ';n.dispatchEvent(new Event('input'))})()`); await click('start', true);
+  if (await p.waitFor(`document.body.classList.contains('filming')`, 6000)) { await sleep(700); await p.key('keyDown', 'Escape'); await p.key('keyUp', 'Escape'); }
+  await p.waitFor(`globalThis.__snDebug.state==='playing'`, 12000); await sleep(500);
+  const kept = await p.eval(`({saved:localStorage.getItem('strait-captain-name-v1'),rank:document.getElementById('rank-mode').textContent,entry:document.body.classList.contains('entry-open'),bar:getComputedStyle(document.getElementById('arc-bar')).visibility})`);
+  check('Start: name cleaned and saved, ranked voyage, entry screen gone, controls back', kept.saved === 'Captain bWaveb' && kept.rank === 'Ranked voyage' && !kept.entry && kept.bar === 'visible', JSON.stringify(kept));
+  await p.eval(`document.getElementById('help').click()`); await sleep(400); let help = await look(); await p.shot(join(dir, '390x844-help-in-voyage.png'));
+  check('Help during a voyage: instructions and Back to sea only', help.how && !help.board && /Back to sea/.test(await p.eval(`document.getElementById('start').textContent`)) && await p.eval(`getComputedStyle(document.querySelector('.entry-title')).display==='none'&&document.getElementById('captain-name-row').classList.contains('hidden')`));
+  await click('start', true); check('Back to sea resumes the same voyage', await p.eval(`globalThis.__snDebug.state==='playing'&&globalThis.__snDebug.run.time>0`));
+  await load(390, 844, true); const back = await look(); await p.shot(join(dir, '390x844-returning.png')); check('Returning visit: saved name, no tip', back.name === 'Captain bWaveb' && !back.tip, JSON.stringify({name: back.name, tip: back.tip}));
+}
+
+// Frames of both endings at three sizes, for before/after comparison (SN_URL picks the build; SN_SIZE one size).
+export const CINE_SIZES = {portrait: [390, 844, true], landscape: [844, 390, true], desktop: [1440, 900, false]};
+async function cineShots(p) {
+  const dir = join(OUT, 'cine'); await mkdir(dir, {recursive: true});
+  for (const [name, [w, h, touch]] of Object.entries(CINE_SIZES)) {
+    if (process.env.SN_SIZE && process.env.SN_SIZE !== name) continue;
+    const open = async query => {
+      await p.view(w, h, {dpr: touch ? 2 : 1}); if (!touch) await p.s('Emulation.setTouchEmulationEnabled', {enabled: false});
+      await p.start(query); await p.eval(`(async()=>{window.__s2=await import('./logic.js?v=21');return true})()`);
+    };
+    await open('look=public&s3=D&hud=arc&intro=off&defeat=1'); await p.key('keyDown', 'ArrowUp');
+    await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10); await p.key('keyUp', 'ArrowUp');
+    for (const t of [.25, 1, 1.7, 2.3, 2.9, 3.5, 4.1, 4.5, 4.95]) { await p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}`, 8000, 8); await p.shot(join(dir, `defeat-${name}-${t.toFixed(2)}.png`)); }
+    await open('look=public&s3=D&hud=arc&intro=off');
+    await p.dbg(`(run.missiles=[],run.exposure=0,run.health=2,run.invulnerable=60,run.z=-__s2.COURSE_LENGTH+2.5,run.x=__s2.DOCK.x,run.heading=0,run.speed=1,true)`);
+    await p.waitFor(`globalThis.__snDebug.state==='won'`, 20000, 10); const t0 = Date.now();
+    for (const t of [.4, 1.5, 2.8, 4.2, 4.5, 6, 8]) { await sleep(Math.max(0, t * 1000 - (Date.now() - t0))); await p.shot(join(dir, `victory-${name}-${t.toFixed(1)}.png`)); }
+    console.log(`${name}: frames in ${dir}`);
+  }
+}
+
 // Desktop frame times on the release entry in the graphics players get: 20 s of sailing per run, measured from 1 s in
 // (the start hitch is reported apart). Run it alone: another browser on the same GPU spoils the numbers.
 async function perfTests(p, runs = 2) {
@@ -785,6 +955,14 @@ try {
   if (MODE === 'rc') await rcTests(p);
   if (MODE === 'keys') await keysTests(p);
   if (MODE === 'perf') await perfTests(p);
+  if (MODE === 'cine') await cineShots(p);
+  if (MODE === 'frames') await framesTests(p);
+  if (MODE === 'weight') await weightTests(p);
+  if (MODE === 'calm') await calmTests(p);
+  if (MODE === 'endings') await endingTests(p);
+  if (MODE === 'win') await winTests(p);
+  if (MODE === 'save') await saveTests(p);
+  if (MODE === 'entry') await entryTests(p);
   if (MODE === 'live') await liveTests(p);
   if (MODE === 'soak') await soakTests(p);
   if (MODE === 'domdiff') await domDiff(p);
