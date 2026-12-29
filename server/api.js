@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { publicCaptainName } from './name-filter.js';
 import { replayRun, REPLAY_VERSION, MAX_REPLAY_EVENTS } from '../dist/replay.js';
 import * as Season3 from '../dist/season3-replay.js';
 import { sanitizeCaptainName } from '../dist/captain-name.js';
@@ -98,7 +99,7 @@ export function createApi({ store, env = process.env, now = () => Date.now(), re
                   try { ({ result, run } = season.replay(challenge.seed, data.replay)); } catch { outcome = fail(422, 'replay', 'Replay is invalid or the voyage has not ended.'); }
                   if (result && result.time * 1000 > now() - Date.parse(challenge.created_at) + 5000) outcome = fail(422, 'too_fast', errors.too_fast[1]);
                 }
-                if (!outcome) outcome = { status: 200, body: await db.submit({ id: challenge.id, token_hash: hash(data.token), digest, name, version: challenge.version, board_version: challenge.board_version, result: result || null, verified_run: run ? {state: run.state,time: run.time,health: run.health,hits: run.hits,distance: run.distance,supportCollected: run.supportCollected, cleanMissileZones: run.cleanMissileZones, droneDodges: run.droneDodges, ...(season.season3 ? {minesHit: run.minesHit, boostsUsed: run.boostsUsed, boostChargesCollected: run.boostChargesCollected} : {})} : null }) };
+                if (!outcome) outcome = { status: 200, body: await db.submit({ id: challenge.id, token_hash: hash(data.token), digest, name: publicCaptainName(name), version: challenge.version, board_version: challenge.board_version, result: result || null, verified_run: run ? {state: run.state,time: run.time,health: run.health,hits: run.hits,distance: run.distance,supportCollected: run.supportCollected, cleanMissileZones: run.cleanMissileZones, droneDodges: run.droneDodges, ...(season.season3 ? {minesHit: run.minesHit, boostsUsed: run.boostsUsed, boostChargesCollected: run.boostChargesCollected} : {})} : null }) };
               }
             }
           }

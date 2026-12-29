@@ -53,3 +53,4 @@ body.entry-open :is(header,#hud,#controls,#reading,#toast,#captain-bubble,.credi
   #overlay .entry-board{inset:10px max(10px,env(safe-area-inset-right)) 10px auto}
 }
 @media(prefers-reduced-motion:reduce){.entry *{scroll-behavior:auto!important}}
+.boot-status{margin:0;font-size:13px;color:#dbe7df;text-align:center}.boot-status[hidden]{display:none}.boot-status button{min-height:44px;padding:0 10px;border:0;background:none;color:var(--lime);font:inherit;text-decoration:underline;cursor:pointer}

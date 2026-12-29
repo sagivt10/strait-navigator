@@ -13,7 +13,7 @@ Season 2 uses board version `v21-1` and replay version `v21-replay-1`. Season 1 
 
 ## Environment and database
 
-Set server-only `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (current `sb_secret_*` key), and `LEADERBOARD_RATE_SALT` (at least 32 random characters). Legacy `SUPABASE_SERVICE_ROLE_KEY` JWT is an optional fallback. Secret keys go only in `apikey`; the legacy JWT also uses Bearer authorization. Keep production and preview deployments on separate Supabase projects (or disable preview secrets) to prevent preview code from accessing production data. Never expose or commit real secrets.
+Set server-only `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (current `sb_secret_*` key), and `LEADERBOARD_RATE_SALT` (at least 32 random characters). Legacy `SUPABASE_SERVICE_ROLE_KEY` JWT is an optional fallback. Secret keys go only in `apikey`; the legacy JWT also uses Bearer authorization. Give these secrets to the Production context only. As a second lock, `netlify/functions/leaderboard.mjs` answers 503 `preview` on every deploy that is not the production site (Deploy Previews, branch deploys, permalinks) before any database code runs, so previews are practice only. Never expose or commit real secrets.
 
 Apply `supabase/migrations/202611050001_leaderboard.sql` once using SQL Editor or CLI. New tables have RLS enabled and no browser access policies. Table grants are revoked from all API roles, including service_role. Only the listed security-definer RPCs may be called by service_role. Functions use a fixed search path and schema-qualified tables. Database time, row locks, one UUID primary key, and digest comparison serialize concurrent requests and preserve idempotency.
 

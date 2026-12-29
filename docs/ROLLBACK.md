@@ -16,6 +16,8 @@ Updated 2026-12-29 for the M8 release candidate (presentation and entry screen).
 
 M8 with the mine fix issues `v22-replay-2` on the same board. Publish client and function together. The updated service still processes existing `v22-replay-1` tickets with the previous rules. An older page needs a reload to obtain new ranked tickets. Rolling back to `eef2392` preserves stored scores but its function cannot process pending `v22-replay-2` submissions. Allow active voyages to finish before a planned rollback. No database change.
 
+**Keeping scores in a rollback.** The local branch `rollback/m7-replay2` is production (`eef2392`) with only the mine fix added: the old presentation, with a server that accepts both replay versions. Prefer it to `eef2392` if the new presentation must go but the ranking works. Deploy permalinks no longer reach the ranking (see `server/BACKEND.md`); test a rollback on the production address.
+
 **Fastest: Netlify.**
 
 1. Netlify, site `strait-navigator`, Deploys.

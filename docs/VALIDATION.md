@@ -1,6 +1,17 @@
 # Validation report — 2026-11-05
 
 
+## Launch candidate (2026-12-29, branch `release/season3-m8`)
+
+M8 plus the mine fix, and these launch fixes:
+
+- **Start button.** It stays disabled ("Loading the game…") until the game is ready. If a game file cannot download or start, a panel says so and offers "Try again". After 25 s of loading a note offers a reload. A graphics context lost for more than 4 s is reported too (`dist/boot.js`).
+- **Preview deployments cannot reach the ranking database** (`netlify/functions/leaderboard.mjs`), whatever secrets they hold.
+- **Public nicknames.** Web addresses, long numbers and common slurs are stored under the default name; the voyage still counts (`server/name-filter.js`).
+- **Link preview** image and tags.
+
+Checked locally on a Mac, headless Chrome and Node, against `rc-server.mjs` and its in-memory ranking: see the pull request for the counts. Not checked: a physical phone, Safari, the hosted function, real PostgreSQL concurrency.
+
 ## M8 release candidate (2026-12-29)
 
 Local only, on a Mac, headless Chrome with emulated phones. No physical phone, no iPhone, no hosted preview.
