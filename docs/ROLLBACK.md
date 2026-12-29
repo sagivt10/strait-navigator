@@ -1,57 +1,44 @@
 # Strait Navigator: rollback
 
-Prepared on 2026-12-22 for the cinematic release. **No release has been pushed**, so nothing needs rolling back yet. Use this when a release goes out.
+Updated 2026-12-29 for the M8 release candidate (presentation and entry screen). **M8 is not released.** Production runs Season 3 (M7).
 
 ## Known-good state
 
 | | Value |
 |---|---|
-| Remote `main` before the release | `084854e81197e6822491a871769a5d459448f0ec` (verified with `git ls-remote` on 2026-12-22) |
-| Baseline tag | `sn-m04-season2-baseline`, annotated, on that commit |
-| Production | Netlify site `strait-navigator`, custom domain `straitnavigator.com`. Every JavaScript, CSS and JSON file served on 2026-12-22 equals `084854e`; the three HTML pages differ only by Netlify's rewriting of links. |
-| Previous deploy ID | Not available without Netlify access. Find it in Netlify, Deploys: the last published production deploy built from `084854e` |
-| Boards | Active `v21-1`, archived `v20-1`, replay `v21-replay-1`. Tables `sn_runs`, `sn_entries`, `sn_rate_limits` |
+| In production now | `eef2392` on `main` (Season 3, released 2026-12-27) |
+| Before that | `88ba14b` (last Season 2 production build) |
+| Season 2 baseline tag | `sn-m04-season2-baseline`, on `084854e` |
+| Hosting | Netlify site `strait-navigator`, domain `straitnavigator.com`, deploys from `main` |
+| Boards | Live `v22-1` (replay `v22-replay-1`); archives `v21-1` and `v20-1` |
 
-## Fastest recovery: Netlify
+## Rolling back M8
+
+M8 changes the page only: endings, entry screen, wording. Rules, scoring, replay format, server, database and hosting settings are the same as in `eef2392`. So a rollback needs no database step and no setting, and no score or open voyage is affected in either direction.
+
+**Fastest: Netlify.**
 
 1. Netlify, site `strait-navigator`, Deploys.
-2. Open the last production deploy built from `084854e` and choose **Publish deploy**.
-3. Check `https://straitnavigator.com/game.js` equals `git show 084854e:dist/game.js`, `/api/leaderboard` returns `"version":"v21-1"`, and `/api/leaderboard?season=v20` returns `"version":"v20-1"`.
+2. Open the production deploy built from `eef2392` and choose **Publish deploy**.
+3. Check: `https://straitnavigator.com/entry.css` is gone (404), `/api/leaderboard` returns `"version":"v22-1"` with the same entries, and `?season=v21` and `?season=v20` still answer.
 
-This restores the site and its function together. Automatic publishing may need to stay locked in Netlify until Git is also reverted, or the next push to `main` will publish again.
+Publishing an old deploy may lock automatic publishing. Unlock it only after Git is reverted too, or the next push to `main` brings M8 back.
 
-## Git recovery
+**Then Git.** Never force-push and never reset `main`. If M8 was merged as a pull request with merge commit `M`:
 
-Never force-push and never reset `main`. Revert instead, then push normally:
+```bash
+git revert -m 1 M
+```
 
-- If the release went out as one release commit `R` on top of `084854e`:
+Then `git diff eef2392 HEAD -- dist server netlify supabase netlify.toml` must be empty. Push normally.
 
-  ```bash
-  git revert --no-edit R
-  ```
+**When to roll back:** the page does not start on a common phone or browser; finished ranked voyages are not saved; an ending freezes or never reaches the scorecard. A wording or layout flaw is a normal fix, not a rollback.
 
-- If it went out as the full branch, revert the whole range newest first:
+Players who already have the page open keep the old version until they reload. That is harmless: both versions use the same voyages and boards.
 
-  ```bash
-  git revert --no-edit 084854e81197e6822491a871769a5d459448f0ec..R
-  ```
+## Going back to Season 2 (only if Season 3 itself must close)
 
-After the revert, `git diff 084854e81197e6822491a871769a5d459448f0ec HEAD -- dist server netlify supabase` must be empty except for documentation. Leave the tags in place.
-
-## Database
-
-The release changes no backend file, schema or migration. The previous backend works with the unchanged database, so a rollback needs no database step. Do not run DROP, TRUNCATE or any migration as part of a rollback.
-
-## Risks during a release or rollback
-
-- Ranked tickets last 30 minutes. A voyage started on one version and submitted after a switch is still valid, because gameplay, scoring and replay code are identical on both sides.
-- Replays waiting in a player's browser outbox use `v21-replay-1` on both versions and are accepted either way.
-- Players with the page already open keep the old scripts until they reload. That is harmless for the same reason.
-- If a future release changes gameplay, scoring or replay, this no longer holds: it needs a new board and replay version (a Season 3), and a rollback must then also keep the two seasons apart.
-
-## Season 3 (M7 release candidate): additional rollback steps
-
-Approved for release on 2026-12-27. The Season 3 release changes gameplay and replay, so the "identical on both sides" assumptions above no longer hold. It is built to be switched off without a database step.
+Season 3 was released on 2026-12-27. It changed gameplay and replay, so this is a bigger step than the rollback above. It is built to be switched off without a database step.
 
 | | Before Season 3 | With Season 3 |
 |---|---|---|
@@ -61,7 +48,7 @@ Approved for release on 2026-12-27. The Season 3 release changes gameplay and re
 
 **Fastest rollback.** In Netlify, open Deploys and publish the last Season 2 production deploy (commit `88ba14b`): it carries the Season 2 site and function together and needs no setting. To close only the Season 3 ranking, set `SN_SEASON3=off` and redeploy. Either way, the API serves exactly Season 2: `v21-1` is live again, Season 3 tickets are refused, Season 3 entries stay stored and are no longer served.
 
-**Then the client.** Publish the last Season 2 production deploy (it carries the Season 2 client and function together), or revert the Season 3 release commit as described above. A Season 3 page left open in a player's browser asks for `?season=v22` tickets; with the switch off it gets 409 `season` and plays practice voyages, with no error. Season 3 replays waiting in an outbox are refused (410 or 409) and dropped, as for any expired ticket.
+**Then the client.** Publish the last Season 2 production deploy (it carries the Season 2 client and function together), or revert the Season 3 merge (`git revert -m 1 eef2392`). A Season 3 page left open in a player's browser asks for `?season=v22` tickets; with the switch off it gets 409 `season` and plays practice voyages, with no error. Season 3 replays waiting in an outbox are refused (410 or 409) and dropped, as for any expired ticket.
 
 **Check after a rollback:** `/api/leaderboard` returns `"version":"v21-1"`; `/api/leaderboard?season=v20` returns `"version":"v20-1"`; `POST /api/runs?season=v22` returns 409; `/game.js` equals the Season 2 file.
 

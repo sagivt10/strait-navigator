@@ -709,6 +709,25 @@ async function framesTests(p) {
   }
 }
 
+// What one visit downloads, first and returning, phone and desktop (release entry; localhost serves uncompressed files).
+async function weightTests(p) {
+  await p.s('Network.enable'); let got = []; const by = new Map(); p.on(m => { if (m.method === 'Network.responseReceived') by.set(m.params.requestId, m.params.response.url); if (m.method === 'Network.loadingFinished' && by.has(m.params.requestId)) got.push([by.get(m.params.requestId), m.params.encodedDataLength]); });
+  for (const [name, w, h, touch] of [['phone', 390, 844, true], ['desktop', 1440, 900, false]]) {
+    await p.view(w, h, {dpr: touch ? 2 : 1}); await p.s('Emulation.setTouchEmulationEnabled', {enabled: touch, ...(touch ? {maxTouchPoints: 5} : {})}); await p.s('Network.clearBrowserCache'); got = [];
+    await p.goto(`${RC}?debug=1&intro=off`); await p.waitFor(`!!document.getElementById('start')&&!document.getElementById('start').disabled`, 30000); await sleep(1500); const lobby = got.length, api0 = got.filter(x => /\/api\//.test(x[0])).length;
+    await p.eval(`document.getElementById('start').click()`); await p.waitFor(`globalThis.__snDebug.state==='playing'`, 20000); await sleep(3000); const sum = r => got.filter(x => r.test(x[0])).reduce((a, x) => a + x[1], 0) / 1e6;
+    console.log(`${name}: ${got.length} files (${lobby} before Start), ${sum(/./).toFixed(1)} MB: models ${sum(/\.glb/).toFixed(1)}, code ${sum(/\.js|\.css|\.html|\/\?/).toFixed(1)}, audio ${sum(/\.mp3|\.wav/).toFixed(1)}; ranking calls in the lobby ${api0}, by the start of the voyage ${got.filter(x => /\/api\//.test(x[0])).length}`);
+  }
+}
+
+// "Reduce motion" in the system settings: the defeat keeps the earlier wide view, and still reaches the scorecard.
+async function calmTests(p) {
+  await p.view(390, 844, {dpr: 1}); await p.s('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+  await p.start('look=public&s3=D&hud=arc&intro=off&defeat=1'); await p.key('keyDown', 'ArrowUp'); await p.waitFor(`globalThis.__snDebug.state==='lost'`, 30000, 10); await p.key('keyUp', 'ArrowUp'); const seen = [];
+  for (const t of [1, 2.5, 4]) { await p.waitFor(`(globalThis.__snDebug.defeat?.t||0)>=${t}`, 8000, 5); seen.push((await p.dbg('d.view')).distance); }
+  check('Reduced motion: no close move in the defeat', seen.every(d => d > 11), seen.join(', ')); check('Reduced motion: the scorecard follows', await p.waitFor(`globalThis.__snDebug.defeat.revealed`, 8000, 20));
+}
+
 // Measured framing of both endings (review voyages; localhost debug handle): where his head is, how big he is, the waterline, both hands, and the reset.
 async function endingTests(p) {
   const V = () => p.dbg('d.view'), size = v => (v.head[1] - v.feet[1]) / 2;
@@ -938,6 +957,8 @@ try {
   if (MODE === 'perf') await perfTests(p);
   if (MODE === 'cine') await cineShots(p);
   if (MODE === 'frames') await framesTests(p);
+  if (MODE === 'weight') await weightTests(p);
+  if (MODE === 'calm') await calmTests(p);
   if (MODE === 'endings') await endingTests(p);
   if (MODE === 'win') await winTests(p);
   if (MODE === 'save') await saveTests(p);
