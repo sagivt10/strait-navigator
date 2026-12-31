@@ -25,7 +25,8 @@ const FROZEN = {
   'server/api.test.js': 'f4f53346762c265064d6b210d137d0a82a6e686c26cebe8acad72f18bf546541',
   'server/store.js': 'de74fd6563d5be54674e24d5582951a88183a0e9a635200fdfc923c6ad53d88d',
   // Season 3 release (approved 2026-12-27): the deployed function defaults SN_SEASON3 to active. See release-function-tests.mjs.
-  'netlify/functions/leaderboard.mjs': '91bf690b06b13fe8c0dddff9dd99ad93d118f33ed643172baed168de311ab98f',
+  // Optional post-ticket browser count. Preview isolation and privacy tested in browser-count-tests.mjs.
+  'netlify/functions/leaderboard.mjs': '5fdca569ed3ae57517bf177832aa683d39bd75e97514d2d0595d81476553d1e8',
   'supabase/migrations/202611050001_leaderboard.sql': '68d354faa6b7624732d40b5301d26d8ac2013b8c3849b0d191347189f61528ef',
   'supabase/migrations/202611050002_legacy_archive.sql': '4d6b8d26daa6ddc235956364cd096e0b324a5d2fb13e7b7d327446162eb1e640',
 };

@@ -1,3 +1,4 @@
+import {browserCountId} from './browser-count.js';
 import {LeaderboardClient} from './leaderboard-client.js?v=21';
 import {REPLAY_VERSION as SEASON2_REPLAY_VERSION} from './replay.js?v=21';
 import {REPLAY_VERSION, PREVIOUS_REPLAY_VERSION, BOARD_VERSION} from './season3-replay.js';
@@ -21,7 +22,9 @@ export class Season3LeaderboardClient extends LeaderboardClient {
   }
   async begin() {
     try {
-      const challenge = await this.request('/runs?season=v22', {method: 'POST', body: '{}'});
+      const id = browserCountId();
+      const challenge = await this.request('/runs?season=v22', {method: 'POST', body: '{}',
+        ...(id ? {headers: {'X-SN-Browser': id}} : {})});
       if (!challenge?.id || !challenge.token || challenge.version !== REPLAY_VERSION || challenge.boardVersion !== BOARD_VERSION ||
           !Number.isInteger(challenge.seed) || !Number.isFinite(Date.parse(challenge.expiresAt))) throw new Error('Unsupported ranking service.');
       return challenge;

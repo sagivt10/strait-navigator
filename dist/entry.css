@@ -11,6 +11,9 @@ body.entry-open :is(header,#hud,#controls,#reading,#toast,#captain-bubble,.credi
 .entry-title p{margin:12px 0 0;font:400 17px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;letter-spacing:.02em}
 .entry-form{display:grid;gap:12px}
 .entry-form>*{margin:0}
+.entry .count-choice{display:flex;align-items:center;gap:9px;min-height:32px;color:#e4efed;font-size:13px;line-height:1.35;cursor:pointer;text-shadow:0 1px 4px #001018}
+.count-choice input{margin:0;flex:none;width:18px;height:18px;accent-color:#c8ee9b}
+.entry.help-card .count-choice{display:none}
 .entry .captain-name-row{margin:0}.entry .captain-name-row.hidden{display:none}
 .entry .captain-name-row label{display:block;margin:0 0 8px;font-size:14px;color:#eef4e6}
 .entry .captain-name-row input{min-height:52px;font-size:17px;border-radius:10px;border-color:#c8ee9b70;background:#04161fd9;color:#f0f7e2}
